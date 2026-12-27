@@ -36,7 +36,7 @@ what happens after an error. The framework owns the **placement of the work**: o
 needs the other.
 
 Make a connection of the kind *Distributed AI Framework* with the address of its controller, without `/api/v1`, and an API
-token with the role operator. One AI step becomes one job with one item:
+token with the role operator. One AI step becomes one job, with one item or with a whole [list](#a-list-is-one-job):
 
 | Here | There |
 | --- | --- |
@@ -46,15 +46,44 @@ token with the role operator. One AI step becomes one job with one item:
 | The idempotency key of the step | Header `Idempotency-Key`: a step that is repeated after a restart finds its job |
 | Sensitivity of the data | `classification` |
 | Time limit, cancelling | `timeoutSeconds`, `POST /jobs/{id}/cancel` |
+| The items of a list | The items of the job. `itemIndex` puts the results in order |
 
 The inputs are removed from the framework when the job ends (`discardInputs`). The framework has no workload in which a
 model can use tools, so an agent that has tools needs another connection.
 
 A model that no computer of the framework has does not fail at once: the job waits for one until the time limit of the step.
 
+#### A list is one job
+
+When an AI step repeats for a list, the whole list is sent as one job, and the framework divides its items between its
+computers. This is so for *Generate text*, *Summarise*, *Classify*, *Translate*, *Extract information* and *Make embeddings*.
+Agents, the other AI steps and all other providers do one item at a time.
+
+- The results are in the order of the list.
+- A list can have 1,000 items here, and a job 10,000 there. The items of a job have the same instructions and settings. If
+  the instructions have a value of the item, such as `{{ item.name }}`, each different text is a job of its own, and the jobs
+  are done one after another. Put what changes in the text and not in the instructions. A list of more than 20 million
+  characters is divided into several jobs too.
+- The time limit of the step is for one item: the job is cancelled when no item has become ready within that time.
+- After a restart the step finds its job by the same `Idempotency-Key` and continues to wait for it.
+- Cancelling the run cancels the job. Answers that are ready by then are not kept.
+- The use of tokens and the estimated cost are counted from the whole job, also from items that failed.
+
+**When some items fail**, the step fails with the code `items_failed`, and the error tells the number and the reason of each
+one. The answers of the others are kept:
+
+- A new attempt, automatic or by *Try again from the failure*, does only the items that failed. A retry by a person does the
+  whole list again if another step had failed too.
+- An answer that does not follow the schema and a time limit are tried again automatically. An item that the framework
+  itself gave up is not, because the framework has already tried it several times.
+- With `onError` as `branch` or `continue` the next steps get `items`, which has null in the place of each failed item, and
+  [`failed`](workflow-format.md#settings-of-every-step).
+- When every item fails for the same reason, such as a wrong token, that reason is the error of the step.
+
 > The adapter has been run against the real controller and the three workers of the framework's demo: text, an answer in a
-> given form, embeddings, a repeated request, a time limit and cancelling. The demo has a mock model, so real models have not
-> been tried through it. The automatic tests use a mock of the API.
+> given form, embeddings, a repeated request, a time limit, a list, a restart in the middle of a list, and cancelling. A list
+> of 24 texts was divided between the three workers and took 11 seconds, and 41 seconds one at a time. The demo has a mock
+> model, so real models have not been tried through it. The automatic tests use a mock of the API.
 
 ## Knowledge from a RAG system
 

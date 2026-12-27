@@ -5,21 +5,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- `compose.ollama.yaml` runs Ollama beside the application, so that the address `http://ollama:11434` works as it is.
-
-### Changed
-
-- The messages about an address without HTTPS or in a private network name the host and the setting that allows it.
-
-### Fixed
-
-- The text of steps that were skipped or have not started is easier to read in the drawing of a run: at least 4.5:1.
-- Broken or nested markup in a web page or a Word document no longer leaves tags in its text or slows the reading down.
-- Codes of fields, deleted text and tab stops of a Word document are no longer read as its text.
-
-## [0.1.0]
+## [0.1.0] - 2026-12-27
 
 The first version.
 
@@ -29,6 +15,7 @@ The first version.
   sub-workflows, validation, undo and redo, drafts and published versions, duplication, and JSON import and export.
 - Triggers: a person, the API, schedules, signed webhooks, uploaded documents and approved events.
 - AI steps with Ollama, OpenAI-compatible services, ConfidentialPath, Distributed AI Framework and a mock provider.
+- An optional compose file, `compose.ollama.yaml`, that runs Ollama beside the application.
 - Business steps: documents, CSV, JSON, checks, HTTP requests, webhooks, notifications, email drafts, PDF and file exports.
 - Human approvals with corrections, roles and time limits.
 - Agents with allowed models, tools, knowledge and other agents, and with budgets and approvals that the engine enforces.

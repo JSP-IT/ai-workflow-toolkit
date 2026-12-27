@@ -30,7 +30,7 @@ export async function ask(c: StepContext, r: { system: string; user: string; tas
     ...(r.schema ? { schema: r.schema } : {}),
     ...(typeof temperature === 'number' ? { temperature } : {}),
     ...(typeof maxTokens === 'number' ? { maxTokens } : {}),
-    idempotencyKey: c.key,
+    idempotencyKey: c.askKey,
     timeoutMs: c.timeoutMs,
     signal: c.signal,
   };
@@ -142,7 +142,7 @@ const embed: Executor = async (c) => {
   if (texts.length > 500) throw new StepError('too_many', 'At most 500 texts at a time');
   c.showInput({ texts });
   const connection = await c.ai.open(c.run.org_id, c.node.config.connectionId);
-  const result = await connection.provider.embed({ model: connection.model(asText(c.node.config.model), 'embed'), texts, idempotencyKey: c.key, timeoutMs: c.timeoutMs, signal: c.signal });
+  const result = await connection.provider.embed({ model: connection.model(asText(c.node.config.model), 'embed'), texts, idempotencyKey: c.askKey, timeoutMs: c.timeoutMs, signal: c.signal });
   c.usage({ provider: connection.kind, model: result.model, ...result.usage, cost: connection.cost(result.usage) });
   return { done: true, output: { vectors: result.vectors, dimensions: result.vectors[0]?.length ?? 0 } };
 };
@@ -158,7 +158,7 @@ const rag: Executor = async (c) => {
     });
     return { done: true, output: answer };
   }
-  const found = await searchCollection(c.db, c.ai, c.run.org_id, asText(c.node.config.collectionId), question, topK, { key: c.key, timeoutMs: c.timeoutMs, signal: c.signal });
+  const found = await searchCollection(c.db, c.ai, c.run.org_id, asText(c.node.config.collectionId), question, topK, { key: c.askKey, timeoutMs: c.timeoutMs, signal: c.signal });
   c.usage({ provider: found.connection.kind, model: found.model, ...found.usage, cost: found.connection.cost(found.usage) });
   return { done: true, output: { context: found.passages.map((p) => `[${p.id}]\n${p.text}`).join('\n\n'), passages: found.passages, answer: null } };
 };

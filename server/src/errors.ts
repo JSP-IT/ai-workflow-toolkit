@@ -21,12 +21,44 @@ export class StepError extends Error {
   readonly code: string;
   readonly retryable: boolean;
   readonly details: unknown;
+  /** What was asked for has ended, so another attempt is new work and not the same request again. */
+  readonly ended: boolean;
 
-  constructor(code: string, message: string, options: { retryable?: boolean; details?: unknown } = {}) {
+  constructor(code: string, message: string, options: { retryable?: boolean; details?: unknown; ended?: boolean } = {}) {
     super(message);
     this.name = 'StepError';
     this.code = code;
     this.retryable = options.retryable ?? false;
     this.details = options.details;
+    this.ended = options.ended ?? code === 'provider_answer';
+  }
+}
+
+export interface FailedItem {
+  /** The place in the list, from 0. */
+  index: number;
+  code: string;
+  message: string;
+}
+
+/** Some items of a list failed. The others are ready, and another attempt does only the failed ones. */
+export class ItemsError extends StepError {
+  readonly output: { items: unknown[]; count: number; failed: FailedItem[] };
+
+  constructor(items: unknown[], errors: Map<number, StepError>) {
+    const failed = [...errors].map(([index, e]) => ({ index, code: e.code, message: e.message }));
+    const all = [...errors.values()];
+    super('items_failed', `${failed.length} of ${items.length} items failed. Item ${failed[0]!.index + 1}: ${failed[0]!.message}`, {
+      retryable: all.some((e) => e.retryable), ended: all.some((e) => e.ended), details: { failed: failed.slice(0, 100) },
+    });
+    this.output = { items, count: items.length, failed };
+  }
+}
+
+/** Why the steps are stopped when the server stops: they go on after the next start, so what they wait for must not be cancelled. */
+export class ServerStopping extends Error {
+  constructor() {
+    super('The server is stopping');
+    this.name = 'ServerStopping';
   }
 }

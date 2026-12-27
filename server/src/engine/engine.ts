@@ -1,14 +1,15 @@
 import { asText, atLeast, evaluate, nodeType, render, renderDeep, type Definition, type Role } from '@awt/shared';
 import type { Config } from '../config.ts';
 import { json, many, one, type Db, type Queryable } from '../db/database.ts';
-import { conflict, HttpError, notFound, StepError } from '../errors.ts';
+import { conflict, HttpError, ItemsError, notFound, StepError } from '../errors.ts';
 import { refusingOutbound, type Outbound } from '../outbound.ts';
 import type { SecretBox } from '../secrets.ts';
-import { aiAccess } from '../services/connections.ts';
+import { aiAccess, type AiAccess } from '../services/connections.ts';
 import { outboundStepError } from '../ai/http.ts';
 import { EXECUTORS } from './executors/index.ts';
 import { resolvePins } from './pins.ts';
 import { planNext } from './plan.ts';
+import { ASKS_ONCE, together } from './together.ts';
 import type { Decision, Pins, RunRow, StepContext, StepResult, StepRow, StepState } from './types.ts';
 
 export interface EngineDeps {
@@ -131,6 +132,13 @@ export class Engine {
            FROM steps o WHERE s.run_id = $1 AND o.run_id = $2 AND o.node_id = s.node_id AND o.status = 'succeeded'`,
         [row.id, r.retryOf.id],
       );
+      // The ready items of a list too, when nothing else is done again that the list could come from.
+      await tx.query(
+        `UPDATE steps s SET state = jsonb_build_object('items', o.output->'items', 'missing', (SELECT jsonb_agg(f->'index') FROM jsonb_array_elements(o.output::jsonb->'failed') f))
+           FROM steps o WHERE s.run_id = $1 AND o.run_id = $2 AND o.node_id = s.node_id AND o.status = 'failed' AND o.error->>'code' = 'items_failed'
+            AND (SELECT count(*) FROM steps x WHERE x.run_id = $2 AND x.status = 'failed') = 1`,
+        [row.id, r.retryOf.id],
+      );
     }
     await this.event(tx, row, 'run_started', null, { source: r.source, ...(r.dryRun ? { dryRun: true } : {}), ...(r.retryOf ? { retryOf: r.retryOf.id } : {}) });
     await this.advance(tx, row);
@@ -251,6 +259,8 @@ export class Engine {
       const timeoutMs = (node.settings?.timeoutSeconds ?? type.settings?.timeoutSeconds ?? 60) * 1000;
       const { db, config, box, now } = this.deps;
       const outbound = run.dry_run ? refusingOutbound('dry_run') : this.deps.outbound;
+      const round = step.state.round ? { round: step.state.round } : {};
+      const rounds = step.state.round ? `~${step.state.round}` : '';
       const context = (extra: Record<string, unknown>, key: string, show: (input: unknown) => void): StepContext => {
         const full = { ...scope, ...extra };
         const value = (name: string) => {
@@ -259,6 +269,7 @@ export class Engine {
         };
         return {
           db, config, box, outbound, now, signal, run, step, node, definition, timeoutMs, key,
+          askKey: `${key}${rounds}`,
           ai: aiAccess(db, outbound, box, run.dry_run),
           scope: full,
           state: step.state,
@@ -267,7 +278,7 @@ export class Engine {
           showInput: show,
           save: async (own) => {
             // A decision belongs to the moment when it was used, so it is not kept.
-            const { rowCount } = await db.query('UPDATE steps SET state = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM jobs WHERE id = $3 AND leased_by = $4)', [step.id, json({ own }), job.id, worker]);
+            const { rowCount } = await db.query('UPDATE steps SET state = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM jobs WHERE id = $3 AND leased_by = $4)', [step.id, json({ own, ...round }), job.id, worker]);
             if (!rowCount) throw new StepError('lease_lost', 'Another worker has taken over the step');
             await flush(db);
           },
@@ -286,18 +297,56 @@ export class Engine {
         const list = evaluate(node.settings.forEach, scope, now());
         const items = Array.isArray(list) ? list : list === null ? [] : [list];
         if (items.length > MAX_ITEMS) throw new StepError('too_many', `A step can repeat for at most ${MAX_ITEMS} items`);
-        const done = [...(step.state.items ?? [])];
-        const inputs: unknown[] = [];
-        for (let i = done.length; i < items.length; i++) {
-          if (signal.aborted) throw signal.reason;
-          const r = await execute(context({ item: items[i], index: i }, `${step.id}:${i}`, (x) => inputs.push(x)));
-          if (!('done' in r)) throw new StepError('repeat_waits', 'A step that waits cannot repeat for a list');
-          done.push(r.output);
-          const { rowCount } = await db.query('UPDATE steps SET state = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM jobs WHERE id = $3 AND leased_by = $4)', [step.id, json({ items: done }), job.id, worker]);
+        const state = step.state;
+        // Another number of items is another list, so what was ready belongs to something else.
+        const fits = !state.missing || state.items?.length === items.length;
+        const done = fits ? [...(state.items ?? [])] : [];
+        const todo = fits && state.missing ? state.missing : Array.from({ length: Math.max(items.length - done.length, 0) }, (_, i) => done.length + i);
+        const keep = async (missing?: number[]) => {
+          const { rowCount } = await db.query('UPDATE steps SET state = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM jobs WHERE id = $3 AND leased_by = $4)', [
+            step.id, json({ items: done, ...(missing?.length ? { missing } : {}), ...round }), job.id, worker,
+          ]);
           if (!rowCount) throw new StepError('lease_lost', 'Another worker has taken over the step');
           await flush(db);
+        };
+        const inputs = new Map<number, unknown>();
+        const doItem = async (i: number, ai?: AiAccess): Promise<unknown> => {
+          const c = context({ item: items[i], index: i }, `${step.id}:${i}`, (x) => inputs.set(i, x));
+          const r = await execute(ai ? { ...c, ai } : c);
+          if (!('done' in r)) throw new StepError('repeat_waits', 'A step that waits cannot repeat for a list');
+          return r.output;
+        };
+        const connection = todo.length > 1 && ASKS_ONCE.has(node.type) ? await aiAccess(db, outbound, box, run.dry_run).open(run.org_id, node.config.connectionId) : null;
+        if (connection?.provider.batch) {
+          const { outcomes, usage } = await together(connection, todo.map((i) => (ai) => doItem(i, ai)));
+          if (signal.aborted) throw signal.reason;
+          if (usage) {
+            spent.in += usage.tokensIn;
+            spent.out += usage.tokensOut;
+            spent.cost = connection.cost(usage);
+            [spent.provider, spent.model] = [connection.kind, usage.model];
+          }
+          shown = { items: todo.map((i) => inputs.get(i) ?? null) };
+          const errors = new Map<number, StepError>();
+          outcomes.forEach((o, n) => {
+            const i = todo[n]!;
+            done[i] = 'value' in o ? o.value : null;
+            if ('error' in o) errors.set(i, asStepError(o.error));
+          });
+          await keep([...errors.keys()]);
+          if (errors.size > 0) {
+            const [first, ...others] = [...errors.values()];
+            // The same fault in everything, such as a wrong credential, is the fault of the step.
+            throw errors.size === items.length && others.every((e) => e.code === first!.code && e.message === first!.message) ? first! : new ItemsError(done, errors);
+          }
+        } else {
+          for (const [n, i] of todo.entries()) {
+            if (signal.aborted) throw signal.reason;
+            done[i] = await doItem(i);
+            await keep(state.missing && fits ? todo.slice(n + 1) : undefined);
+          }
+          shown = { items: [...inputs.values()] };
         }
-        shown = { items: inputs };
         result = { done: true, output: { items: done, count: done.length } };
       } else {
         result = await execute(context({}, step.id, (x) => (shown = x)));
@@ -306,7 +355,7 @@ export class Engine {
     } catch (err) {
       // The server is stopping or the run was cancelled: whoever takes the job next decides.
       if (signal.aborted) return;
-      const error = err instanceof StepError ? err : isExpressionError(err) ? new StepError('expression', err.message) : outboundStepError(err);
+      const error = asStepError(err);
       if (error.code === 'lease_lost') return;
       if (error.code === 'internal') this.deps.log('error', 'A step failed unexpectedly', { stepId: step.id, type: node.type, error: err instanceof Error ? (err.stack ?? err.message) : typeof err });
       await this.settle(job, worker, async (tx, locked) => {
@@ -430,14 +479,14 @@ export class Engine {
       const base = node.settings?.backoffSeconds ?? type.settings?.backoffSeconds ?? 5;
       const seconds = Math.min(base * 2 ** (step.attempt - 1), 3600);
       const at = new Date(now.getTime() + seconds * 1000);
-      await tx.query("UPDATE steps SET status = 'retrying', error = $2 WHERE id = $1", [step.id, json(shown)]);
+      await tx.query("UPDATE steps SET status = 'retrying', error = $2, state = state || $3::jsonb WHERE id = $1", [step.id, json(shown), json(error.ended ? { round: (step.state.round ?? 0) + 1 } : {})]);
       await tx.query("INSERT INTO jobs (kind, org_id, run_id, step_id, run_at) VALUES ('step', $1, $2, $3, $4)", [run.org_id, run.id, step.id, at]);
       await this.event(tx, run, 'step_attempt_failed', step.id, { attempt: step.attempt, of: max, code: error.code, message: error.message, nextAt: at.toISOString() });
       return this.advance(tx, run);
     }
     const onError = node.settings?.onError ?? 'fail';
     const outputs = onError === 'branch' ? ['error'] : onError === 'continue' ? type.outputs.map((o) => o.id) : [];
-    await tx.query("UPDATE steps SET status = 'failed', error = $2, output = $3, outputs = $4, state = '{}', finished_at = $5 WHERE id = $1", [step.id, json(shown), json({ error: { code: error.code, message: error.message } }), outputs, now]);
+    await tx.query("UPDATE steps SET status = 'failed', error = $2, output = $3, outputs = $4, state = '{}', finished_at = $5 WHERE id = $1", [step.id, json(shown), json({ ...(error instanceof ItemsError ? error.output : {}), error: { code: error.code, message: error.message } }), outputs, now]);
     await this.event(tx, run, 'step_failed', step.id, { attempt: Math.min(step.attempt, max), code: error.code, message: error.message, onError });
     if (onError === 'fail') return this.finish(tx, run, 'failed', { code: error.code, message: error.message, nodeId: step.node_id });
     return this.advance(tx, run);
@@ -538,3 +587,4 @@ export class Engine {
 }
 
 const isExpressionError = (err: unknown): err is Error => err instanceof Error && err.name === 'ExpressionError';
+const asStepError = (err: unknown): StepError => (err instanceof StepError ? err : isExpressionError(err) ? new StepError('expression', err.message) : outboundStepError(err));

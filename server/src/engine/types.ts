@@ -83,6 +83,10 @@ export interface StepState {
   until?: string;
   /** Results of the items that are ready, when the step repeats for a list. */
   items?: unknown[];
+  /** The places in `items` that are not ready, when some items of a list failed. Without it the items are the first ones of the list. */
+  missing?: number[];
+  /** How many times what was asked from an AI has ended without a usable result. */
+  round?: number;
   own?: Record<string, unknown>;
 }
 
@@ -128,6 +132,8 @@ export interface StepContext {
   showInput(input: unknown): void;
   /** Different for each item of a repeated step. The same for each attempt. */
   key: string;
+  /** For questions to an AI: the same while an attempt may find the answer to the earlier request, and a new one after that. */
+  askKey: string;
   event(type: string, data: Record<string, unknown>): Promise<void>;
 }
 

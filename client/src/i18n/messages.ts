@@ -782,6 +782,7 @@ export const messages = {
   'error.child_failed': ['The other workflow failed.', 'Toinen työnkulku epäonnistui.'],
   'error.child_cancelled': ['The other workflow was cancelled.', 'Toinen työnkulku peruttiin.'],
   'error.too_deep': ['Too many workflows inside each other.', 'Liian monta työnkulkua sisäkkäin.'],
+  'error.items_failed': ['Some items of the list failed. The others are ready and are not done again.', 'Osa luettelon kohdista epäonnistui. Muut ovat valmiita, eikä niitä tehdä uudelleen.'],
   'error.too_many': ['There are too many items.', 'Kohteita on liikaa.'],
 } as const satisfies Record<string, readonly [string, string]>;
 

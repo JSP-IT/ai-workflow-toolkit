@@ -52,6 +52,7 @@ export interface Org {
   editor: Api;
   operator: Api;
   viewer: Api;
+  auditor: Api;
 }
 
 export interface World {
@@ -108,7 +109,7 @@ export async function world(env: Record<string, string> = {}): Promise<World> {
     organization: async (name) => {
       const boss = (await one<{ id: string }>(db, 'INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4) RETURNING id', [`${name.toLowerCase()}-owner@example.com`, `${name} owner`, HASH, clock.now]))!.id;
       const id = await db.transaction((tx) => createOrganization(tx, name, boss, clock.now));
-      return { id, admin: await person(id, `${name} admin`, 'admin'), editor: await person(id, `${name} editor`, 'editor'), operator: await person(id, `${name} operator`, 'operator'), viewer: await person(id, `${name} viewer`, 'viewer') };
+      return { id, admin: await person(id, `${name} admin`, 'admin'), editor: await person(id, `${name} editor`, 'editor'), operator: await person(id, `${name} operator`, 'operator'), viewer: await person(id, `${name} viewer`, 'viewer'), auditor: await person(id, `${name} auditor`, 'auditor') };
     },
   };
 }

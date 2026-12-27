@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   work on it at the same time. Results stay in order, errors are told for each item, and only the failed items are done again.
 - A connection to Security Audit Toolkit and a step that sends a list of findings there as one report, at most once and, if
   the administrator wants, only after a person has allowed it.
+- The role *Auditor*: reads what a viewer reads, and also the audit log, the people and the settings without secrets. It
+  changes nothing and cannot decide on approvals.
 
 ### Fixed
 

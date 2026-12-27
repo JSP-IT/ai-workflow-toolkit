@@ -142,6 +142,21 @@ test('people see only what their role allows', async ({ page }) => {
   expect(refused.status()).toBe(403);
 });
 
+test('an auditor reads the log and the people, and changes nothing', async ({ page }) => {
+  await signIn(page, 'anna');
+  await page.goto(`${app.url}/settings`);
+  await page.getByRole('button', { name: 'People' }).click();
+  await expect(page.getByRole('row', { name: /anna@example.com Auditor/ })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('combobox')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Audit log' }).click();
+  await expect(page.getByRole('cell', { name: 'Signed in' }).first()).toBeVisible();
+  await page.goto(`${app.url}/connections`);
+  await page.getByRole('button', { name: 'Settings: Ollama' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Address')).toBeDisabled();
+  const refused = await page.request.patch(`${app.url}/api/v1/settings`, { headers: HEADERS, data: { name: 'x' } });
+  expect(refused.status()).toBe(403);
+});
+
 test('an exported workflow can be imported, and a wrong file is explained', async ({ page }) => {
   await signIn(page);
   await page.goto(`${app.url}/workflows`);

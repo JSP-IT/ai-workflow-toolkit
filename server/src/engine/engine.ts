@@ -1,4 +1,4 @@
-import { asText, atLeast, evaluate, nodeType, render, renderDeep, type Definition, type Role } from '@awt/shared';
+import { asText, atLeast, can, evaluate, nodeType, render, renderDeep, type Definition, type Level, type Role } from '@awt/shared';
 import type { Config } from '../config.ts';
 import { json, many, one, type Db, type Queryable } from '../db/database.ts';
 import { conflict, HttpError, ItemsError, notFound, StepError } from '../errors.ts';
@@ -522,9 +522,9 @@ export class Engine {
     await transaction(this.deps.db, async (tx) => {
       const found = await one<{ run_id: string }>(tx, 'SELECT run_id FROM approvals WHERE org_id = $1 AND id = $2', [orgId, approvalId]);
       const run = found && (await this.lockRun(tx, found.run_id));
-      const a = await one<{ id: string; step_id: string; status: string; role: Role; editable: boolean; data: Record<string, unknown> }>(tx, 'SELECT * FROM approvals WHERE id = $1', [approvalId]);
+      const a = await one<{ id: string; step_id: string; status: string; role: Level; editable: boolean; data: Record<string, unknown> }>(tx, 'SELECT * FROM approvals WHERE id = $1', [approvalId]);
       if (!run || !a) throw notFound();
-      if (!atLeast(who.role, a.role)) throw new HttpError(403, 'forbidden', 'This approval needs another role');
+      if (!can(who.role, 'approve') || !atLeast(who.role, a.role)) throw new HttpError(403, 'forbidden', 'This approval needs another role');
       if (a.status !== 'pending') throw conflict('already_decided', 'The approval has already been decided', { status: a.status });
       let data: Record<string, unknown> | undefined;
       if (d.data) {

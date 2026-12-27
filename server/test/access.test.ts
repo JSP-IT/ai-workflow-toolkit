@@ -28,13 +28,61 @@ describe('who may do what', () => {
 
   it.each(ROLES)('gives the role %s exactly its own rights', async (role) => {
     const o = await w.organization(`Matrix ${role}`);
-    const own: Record<Role, Api> = { viewer: o.viewer, operator: o.operator, editor: o.editor, admin: o.admin };
+    const own: Record<Role, Api> = { viewer: o.viewer, auditor: o.auditor, operator: o.operator, editor: o.editor, admin: o.admin };
     for (const r of members) {
       const allowed = r.access === 'public' || r.access === 'session' || (r.access !== 'platform' && can(role, r.access as Permission));
       const res = await send(own[role], r);
       if (allowed) expect(REFUSED, `${label(r)} ${JSON.stringify(res.body)}`).not.toContain(res.body.error);
       else expect([res.status, res.body.error], label(r)).toEqual([403, 'forbidden']);
     }
+  });
+
+  it.each(['viewer', 'auditor'] as const)('lets the role %s change nothing but its own account', (role) => {
+    // A new route that changes something fails here until someone has decided that these roles may use it.
+    const changes = specs.filter((r) => r.method !== 'GET' && r.access !== 'public' && r.access !== 'platform' && (r.access === 'session' || can(role, r.access)));
+    expect(changes.map(label).sort()).toEqual([
+      'PATCH /me', 'POST /auth/logout', 'POST /me/organization', 'POST /me/password',
+      // Only marks what the person has read, and only looks at a definition.
+      'POST /notifications/read', 'POST /workflows/validate',
+    ]);
+  });
+
+  it('shows an auditor the administration without secrets', async () => {
+    const o = await w.organization('Audited');
+    const config = { baseUrl: 'https://api.example.com/v1?key=abc-123&region=eu', allowedMethods: ['GET'], headers: { 'X-Api-Key': 'hush-hush' } };
+    expect((await o.admin('POST', '/connections', { name: 'Shop', kind: 'http', config, secret: 'credential-1' })).status).toBe(201);
+    await o.admin('POST', '/mcp/servers', { name: 'Tools', url: 'https://mcp.example.com/mcp?token=abc-123' });
+    await o.admin('POST', '/api-keys', { name: 'Program', role: 'viewer' });
+    const seen = await o.auditor('GET', '/connections');
+    const shop = seen.body.find((c: { name: string }) => c.name === 'Shop');
+    expect(shop).toMatchObject({ hasSecret: true, config: { baseUrl: 'https://api.example.com/v1?key=•••&region=•••', allowedMethods: ['GET'], headers: { 'X-Api-Key': '•••' } } });
+    expect((await o.auditor('GET', '/mcp/servers')).body[0].url).toBe('https://mcp.example.com/mcp?token=•••');
+    expect((await o.auditor('GET', '/members')).body.map((m: { role: string }) => m.role)).toContain('auditor');
+    expect((await o.auditor('GET', '/api-keys')).body).toMatchObject([{ name: 'Program' }]);
+    expect((await o.auditor('GET', '/audit')).body.items.map((i: { action: string }) => i.action)).toContain('connection.created');
+    for (const path of ['/connections', '/mcp/servers', '/api-keys', '/audit', '/members', '/me']) expect(JSON.stringify((await o.auditor('GET', path)).body), path).not.toMatch(/abc-123|hush-hush|credential-1/);
+    expect((await o.viewer('GET', '/connections')).body.every((c: { config: object }) => Object.keys(c.config).length === 0)).toBe(true);
+    expect((await o.admin('GET', '/connections')).body.find((c: { name: string }) => c.name === 'Shop').config).toMatchObject(config);
+  });
+
+  it('gives an auditor no more of a run than a viewer, and no decisions', async () => {
+    const o = await w.organization('Decisions');
+    const id = await publish(o, 'Pay', flow([start('iban'), node('ask', 'human.approval', { title: 'Pay to {{ input.iban }}', data: { iban: '{{ input.iban }}' } })], 'start>ask'));
+    const run = await runNow(w, o, id, { iban: 'FI21 1234 5600 0007 85' });
+    for (const path of [`/runs/${run.id}`, '/approvals']) {
+      const [auditor, viewer] = [(await o.auditor('GET', path)).body, (await o.viewer('GET', path)).body];
+      expect(auditor, path).toEqual(viewer);
+      expect(JSON.stringify(auditor)).not.toContain('1234 5600');
+    }
+    expect((await o.auditor('GET', `/runs/${run.id}?reveal=true`)).status).toBe(403);
+    const approval = (await o.auditor('GET', '/approvals')).body.items[0];
+    expect(approval.mayDecide).toBe(false);
+    expect((await o.auditor('POST', `/approvals/${approval.id}/decide`, { decision: 'approved' })).status).toBe(403);
+    // The engine refuses by itself too, whoever calls it.
+    await expect(w.app.context.engine.decide(o.id, approval.id, { userId: null, name: 'x', role: 'auditor' }, { decision: 'approved', comment: '' })).rejects.toMatchObject({ status: 403 });
+    // Nor can a workflow name an auditor as the one who decides.
+    const draft = (await o.editor('POST', '/workflows', { name: 'Wrong', definition: flow([start(), node('ask', 'human.approval', { title: 'x', role: 'auditor' })], 'start>ask') })).body.id;
+    expect((await o.editor('POST', `/workflows/${draft}/publish`, {})).body.error).toBe('not_valid');
   });
 
   it('gives an API key no more than its role, and nothing that needs a person', async () => {

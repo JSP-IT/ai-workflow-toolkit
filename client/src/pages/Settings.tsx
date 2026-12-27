@@ -1,4 +1,4 @@
-import { ROLES, type Role } from '@awt/shared';
+import { ROLES, type Level, type Role } from '@awt/shared';
 import { useState, type FormEvent } from 'react';
 import { api, qs } from '../api/client.ts';
 import type { List } from '../api/types.ts';
@@ -55,7 +55,8 @@ function You() {
 
 function Organization() {
   const { t } = useI18n();
-  const { me, refresh } = useAuth();
+  const { me, refresh, may } = useAuth();
+  const readOnly = !may('admin');
   const org = me!.organization!;
   const [v, setV] = useState({ name: org.name, days: org.settings.retentionDays ? String(org.settings.retentionDays) : '', types: (org.settings.eventTypes ?? []).join('\n') });
   const [message, flash] = useFlash();
@@ -67,11 +68,11 @@ function Organization() {
         await refresh();
         flash(t('settings.saved'));
       }))}>
-        <Field label={t('common.name')}>{(f) => <input {...f} required maxLength={120} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
-        <Field label={t('settings.retention')} hint={t('settings.retentionHint')} optional={!org.settings.retentionDays}>{(f) => <input {...f} type="number" min={1} max={3650} required={!!org.settings.retentionDays} value={v.days} onChange={(e) => setV({ ...v, days: e.target.value })} />}</Field>
-        <Field label={t('settings.eventTypes')} hint={t('settings.eventTypesHint')} optional>{(f) => <textarea {...f} rows={4} className="mono" value={v.types} onChange={(e) => setV({ ...v, types: e.target.value })} />}</Field>
+        <Field label={t('common.name')}>{(f) => <input {...f} required maxLength={120} disabled={readOnly} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
+        <Field label={t('settings.retention')} hint={t('settings.retentionHint')} optional={!org.settings.retentionDays}>{(f) => <input {...f} type="number" min={1} max={3650} disabled={readOnly} required={!!org.settings.retentionDays} value={v.days} onChange={(e) => setV({ ...v, days: e.target.value })} />}</Field>
+        <Field label={t('settings.eventTypes')} hint={t('settings.eventTypesHint')} optional>{(f) => <textarea {...f} rows={4} className="mono" disabled={readOnly} value={v.types} onChange={(e) => setV({ ...v, types: e.target.value })} />}</Field>
         <ErrorNotice error={error} />
-        <button className="btn btn--primary" disabled={busy}>{t('common.save')}</button>
+        {!readOnly && <button className="btn btn--primary" disabled={busy}>{t('common.save')}</button>}
       </form>
     </Card>
   );
@@ -79,7 +80,8 @@ function Organization() {
 
 function People() {
   const { t } = useI18n();
-  const { me } = useAuth();
+  const { me, may } = useAuth();
+  const manages = may('admin');
   const { data, error, reload } = useLoader(() => api.get<Person[]>('/members'), []);
   const empty = { name: '', email: '', role: 'operator' as Role, password: '' };
   const [v, setV] = useState(empty);
@@ -94,17 +96,17 @@ function People() {
         {data && (
           <div className="table-wrap" tabIndex={0} role="group" aria-label={t('settings.people')}>
             <table className="table">
-              <thead><tr><th scope="col">{t('common.name')}</th><th scope="col">{t('auth.email')}</th><th scope="col">{t('settings.role')}</th><th scope="col"><span className="sr-only">{t('common.actions')}</span></th></tr></thead>
+              <thead><tr><th scope="col">{t('common.name')}</th><th scope="col">{t('auth.email')}</th><th scope="col">{t('settings.role')}</th>{manages && <th scope="col"><span className="sr-only">{t('common.actions')}</span></th>}</tr></thead>
               <tbody>
                 {data.map((p) => (
                   <tr key={p.id}>
                     <th scope="row">{p.name}</th>
                     <td>{p.email}</td>
-                    <td><select aria-label={`${t('settings.role')}: ${p.name}`} value={p.role} disabled={change.busy} onChange={(e) => void change.run(async () => {
+                    <td>{!manages ? t(`role.${p.role}`) : <select aria-label={`${t('settings.role')}: ${p.name}`} value={p.role} disabled={change.busy} onChange={(e) => void change.run(async () => {
                       await api.patch(`/members/${p.id}`, { role: e.target.value });
                       await reload();
-                    })}>{ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select></td>
-                    <td className="num">{p.id !== me!.user.id && <button type="button" className="btn btn--small btn--quiet" aria-label={`${t('common.remove')}: ${p.name}`} onClick={() => setRemoving(p)}>{t('common.remove')}</button>}</td>
+                    })}>{ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select>}</td>
+                    {manages && <td className="num">{p.id !== me!.user.id && <button type="button" className="btn btn--small btn--quiet" aria-label={`${t('common.remove')}: ${p.name}`} onClick={() => setRemoving(p)}>{t('common.remove')}</button>}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -112,7 +114,7 @@ function People() {
           </div>
         )}
       </Card>
-      <Card title={t('settings.addPerson')} className="narrow">
+      {manages && <Card title={t('settings.addPerson')} className="narrow">
         <form onSubmit={submit(() => void add.run(async () => {
           await api.post('/members', v);
           setV(empty);
@@ -125,7 +127,7 @@ function People() {
           <ErrorNotice error={add.error} />
           <button className="btn btn--primary" disabled={add.busy}>{t('common.add')}</button>
         </form>
-      </Card>
+      </Card>}
       {removing && <Confirm action={t('common.remove')} text={t('settings.removePerson', { name: removing.name })} onClose={() => setRemoving(null)} onConfirm={async () => {
         await api.delete(`/members/${removing.id}`);
         await reload();
@@ -134,8 +136,11 @@ function People() {
   );
 }
 
+const KEY_ROLES: readonly Level[] = ['viewer', 'operator', 'editor'];
+
 function Keys() {
   const { t, dateTime } = useI18n();
+  const manages = useAuth().may('admin');
   const { data, error, reload } = useLoader(() => api.get<Key[]>('/api-keys'), []);
   const [v, setV] = useState({ name: '', role: 'operator' as Role, days: '365' });
   const [made, setMade] = useState('');
@@ -150,12 +155,12 @@ function Keys() {
           {data?.map((k) => (
             <li key={k.id} className="row row--between">
               <div><strong>{k.name}</strong> <span className="chip">{t(`role.${k.role}`)}</span><p className="muted">{k.expiresAt && `${t('settings.keyExpires', { time: dateTime(k.expiresAt) })} · `}{k.lastUsedAt ? t('settings.keyUsed', { time: dateTime(k.lastUsedAt) }) : t('settings.keyNever')}</p></div>
-              <button type="button" className="btn btn--small btn--quiet" aria-label={`${t('settings.revoke')}: ${k.name}`} onClick={() => setRevoking(k)}>{t('settings.revoke')}</button>
+              {manages && <button type="button" className="btn btn--small btn--quiet" aria-label={`${t('settings.revoke')}: ${k.name}`} onClick={() => setRevoking(k)}>{t('settings.revoke')}</button>}
             </li>
           ))}
         </ul>
       </Card>
-      <Card title={t('settings.newKey')}>
+      {manages && <Card title={t('settings.newKey')}>
         {made && <SecretOnce label={t('settings.keys')} secret={made} note={t('settings.keyOnce')} />}
         <form onSubmit={submit(() => void run(async () => {
           setMade((await api.post<{ key: string }>('/api-keys', { name: v.name, role: v.role, days: Number(v.days) })).key);
@@ -163,12 +168,12 @@ function Keys() {
           await reload();
         }))}>
           <Field label={t('common.name')}>{(f) => <input {...f} required value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
-          <Field label={t('settings.role')} hint={t(`role.${v.role}.help`)}>{(f) => <select {...f} value={v.role} onChange={(e) => setV({ ...v, role: e.target.value as Role })}>{ROLES.filter((r) => r !== 'admin').map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select>}</Field>
+          <Field label={t('settings.role')} hint={t(`role.${v.role}.help`)}>{(f) => <select {...f} value={v.role} onChange={(e) => setV({ ...v, role: e.target.value as Role })}>{KEY_ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select>}</Field>
           <Field label={t('settings.keyDays')}>{(f) => <input {...f} type="number" min={1} max={3650} required value={v.days} onChange={(e) => setV({ ...v, days: e.target.value })} />}</Field>
           <ErrorNotice error={failed} />
           <button className="btn btn--primary" disabled={busy}>{t('settings.newKey')}</button>
         </form>
-      </Card>
+      </Card>}
       {revoking && <Confirm action={t('settings.revoke')} text={t('settings.revokeConfirm', { name: revoking.name })} onClose={() => setRevoking(null)} onConfirm={async () => {
         await api.delete(`/api-keys/${revoking.id}`);
         await reload();
@@ -228,7 +233,7 @@ export function Settings() {
   const { me, may } = useAuth();
   const [tab, setTab] = useState<Tab>('you');
   const tabs: { id: Tab; label: string }[] = [{ id: 'you', label: t('settings.you') }];
-  if (may('admin')) for (const id of ['organization', 'people', 'keys', 'audit'] as const) tabs.push({ id, label: t(`settings.${id}`) });
+  if (may('inspect')) for (const id of ['organization', 'people', 'keys', 'audit'] as const) tabs.push({ id, label: t(`settings.${id}`) });
   if (me!.user.platformAdmin) tabs.push({ id: 'server', label: t('settings.server') });
   return (
     <>

@@ -124,15 +124,15 @@ export function Tools() {
           {!data && !error && <Loading />}
           {data?.length === 0 && <Empty icon={<Plug size={32} />}>{t('tools.noServers')}</Empty>}
           {data?.map((s) => (
-            <Card key={s.id} title={s.name} actions={may('admin') && (
+            <Card key={s.id} title={s.name} actions={may('inspect') && (
               <div className="row">
-                {s.url && <button type="button" className="btn btn--small" disabled={busy} onClick={() => act(async () => {
+                {may('admin') && s.url && <button type="button" className="btn btn--small" disabled={busy} onClick={() => act(async () => {
                   const r = await api.post<{ ok: boolean; code?: string; message?: string; details?: unknown }>(`/mcp/servers/${s.id}/refresh`);
                   if (!r.ok) throw new ApiError(502, r.code!, r.message!, r.details);
                 })}>{t('tools.refresh')}</button>}
                 <button type="button" className="btn btn--small" onClick={() => void run(() => download(`/mcp/servers/${s.id}/inventory`, `${s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-inventory.json`))}>{t('tools.exportInventory')}</button>
-                <button type="button" className="btn btn--small" aria-label={`${t('common.edit')}: ${s.name}`} onClick={() => setEditing(s)}>{t('common.edit')}</button>
-                <button type="button" className="btn btn--small btn--quiet" aria-label={`${t('common.delete')}: ${s.name}`} onClick={() => setDeleting(s)}>{t('common.delete')}</button>
+                {may('admin') && <button type="button" className="btn btn--small" aria-label={`${t('common.edit')}: ${s.name}`} onClick={() => setEditing(s)}>{t('common.edit')}</button>}
+                {may('admin') && <button type="button" className="btn btn--small btn--quiet" aria-label={`${t('common.delete')}: ${s.name}`} onClick={() => setDeleting(s)}>{t('common.delete')}</button>}
               </div>
             )}>
               <p className="muted">{s.url ? <span className="mono wrap">{s.url}</span> : t('tools.imported')}{s.refreshedAt && ` · ${t('tools.refreshed', { time: dateTime(s.refreshedAt) })}`}</p>

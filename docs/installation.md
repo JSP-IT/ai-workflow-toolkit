@@ -27,7 +27,7 @@ is in use at first, so the templates run at once without any account.
 
 **Only trying it out?** Set `SAMPLE_DATA=en` (or `fi`) before the first start. You get an invented company with
 workflows, runs and approvals. Sign in as `aino@example.com` with `sample-password`. The other people are `eero@`
-(editor), `oona@` (operator) and `veikko@` (viewer). The password is public, so never use this for real work.
+(editor), `oona@` (operator), `veikko@` (viewer) and `anna@` (auditor). The password is public, so never use this for real work.
 
 ## Without containers
 

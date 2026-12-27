@@ -4,12 +4,18 @@
 
 People are added in **Settings**. A person has one role in each organisation:
 
-| | Viewer | Operator | Editor | Administrator |
-| --- | :-: | :-: | :-: | :-: |
-| See workflows, runs and numbers, with sensitive values hidden | ✓ | ✓ | ✓ | ✓ |
-| Start, pause and cancel runs, upload and open documents, decide on approvals | | ✓ | ✓ | ✓ |
-| Build and publish workflows, triggers, agents and knowledge; see hidden values | | | ✓ | ✓ |
-| Connections, MCP tools, people, API keys, settings and the audit log | | | | ✓ |
+| | Viewer | Auditor | Operator | Editor | Administrator |
+| --- | :-: | :-: | :-: | :-: | :-: |
+| See workflows, runs and numbers, with sensitive values hidden | ✓ | ✓ | ✓ | ✓ | ✓ |
+| See the audit log, the people and their roles, the names of API keys, and the settings of connections without secrets | | ✓ | | | ✓ |
+| Start, pause and cancel runs, upload and open documents, decide on approvals | | | ✓ | ✓ | ✓ |
+| Build and publish workflows, triggers, agents and knowledge; see hidden values | | | | ✓ | ✓ |
+| Change connections, MCP tools, people, API keys and settings | | | | | ✓ |
+
+The **auditor** is for someone who checks how the application is used, such as an internal or external auditor. The role
+changes nothing: everyone can change only their own name, password and language. It does not see the hidden values of a run,
+cannot open documents and cannot be chosen to decide on an approval. The values of extra headers and of the query of an
+address are shown to an auditor as `•••`, because they may be secret. Do not write a secret into the path of an address.
 
 An approval can ask for a higher role than operator. The person who made the installation is also a **platform
 administrator** and can make new organisations. That gives no way into an organisation of others.

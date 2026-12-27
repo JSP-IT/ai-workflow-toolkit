@@ -1,4 +1,4 @@
-import { AI_KINDS, type ConnectionKind } from '@awt/shared';
+import { AI_KINDS, can, type ConnectionKind } from '@awt/shared';
 import { z } from 'zod';
 import { canonical } from '../canonical.ts';
 import { json, many, one, violatedConstraint } from '../db/database.ts';
@@ -6,7 +6,7 @@ import { BUILTIN_TOOLS } from '../engine/executors/agent.ts';
 import { badRequest, conflict, notFound, StepError } from '../errors.ts';
 import { Anything, audit, ID, LIST, Ok, okay, type AppContext, type Routes } from '../http.ts';
 import { OutboundError } from '../outbound.ts';
-import { redact } from '../redact.ts';
+import { HIDDEN, redact } from '../redact.ts';
 import { AgentDefinitionSchema } from '../services/agents.ts';
 import { aiAccess, aiConnection, CONNECTION_CONFIG, secretContext, type ConnectionRow } from '../services/connections.ts';
 import { documentText } from '../services/documents.ts';
@@ -35,6 +35,21 @@ const asProblem = (err: unknown) => {
   throw err;
 };
 
+/** An address can carry a key in its query. Its names are enough for those who only look. */
+const withoutQuery = (address: string): string => {
+  if (!URL.canParse(address)) return address;
+  const url = new URL(address);
+  if (!url.search && !url.username && !url.password) return address;
+  url.username = url.password = '';
+  for (const name of new Set(url.searchParams.keys())) url.searchParams.set(name, HIDDEN);
+  return url.href.replaceAll(encodeURIComponent(HIDDEN), HIDDEN);
+};
+const withoutSecrets = (config: Record<string, unknown>): Record<string, unknown> => ({
+  ...config,
+  ...Object.fromEntries(['baseUrl', 'url'].filter((k) => typeof config[k] === 'string').map((k) => [k, withoutQuery(config[k] as string)])),
+  ...(config.headers ? { headers: Object.fromEntries(Object.keys(config.headers).map((k) => [k, HIDDEN])) } : {}),
+});
+
 const badAddress = (err: unknown) => (err instanceof OutboundError ? badRequest(err.code, err.message, err.details) : badRequest('bad_url', 'The address is not valid'));
 
 export function resourceRoutes(routes: Routes, ctx: AppContext): void {
@@ -61,8 +76,8 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
   };
   routes.add({
     method: 'GET', path: '/connections', tag: 'Connections', access: 'view', summary: 'Connections, without their credentials', response: z.array(Connection),
-    description: 'Only administrators see the settings. Others see the names and kinds.',
-    handler: async ({ auth }) => (await many<ConnectionRow>(db, 'SELECT * FROM connections WHERE org_id = $1 ORDER BY name', [auth.orgId])).map((r) => (auth.role === 'admin' ? shown(r) : { ...shown(r), config: {} })),
+    description: 'Administrators see the settings. Auditors see them without the values of extra headers and of the query of an address, which may be secret. Others see the names and kinds.',
+    handler: async ({ auth }) => (await many<ConnectionRow>(db, 'SELECT * FROM connections WHERE org_id = $1 ORDER BY name', [auth.orgId])).map((r) => ({ ...shown(r), config: can(auth.role, 'admin') ? r.config : can(auth.role, 'inspect') ? withoutSecrets(r.config) : {} })),
   });
   routes.add({
     method: 'POST', path: '/connections', tag: 'Connections', access: 'admin', summary: 'Add a connection', status: 201,
@@ -248,7 +263,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
     method: 'GET', path: '/mcp/servers', tag: 'MCP', access: 'view', summary: 'MCP servers and their tools', response: z.array(Server),
     handler: async ({ auth }) => {
       const rows = await many<ServerRow>(db, 'SELECT * FROM mcp_servers WHERE org_id = $1 ORDER BY name', [auth.orgId]);
-      return Promise.all(rows.map(async (r) => ({ ...(await showServer(r)), ...(auth.role === 'admin' ? {} : { url: '' }) })));
+      return Promise.all(rows.map(async (r) => ({ ...(await showServer(r)), ...(can(auth.role, 'admin') ? {} : { url: can(auth.role, 'inspect') ? withoutQuery(r.url) : '' }) })));
     },
   });
   routes.add({
@@ -306,7 +321,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
     },
   });
   routes.add({
-    method: 'GET', path: '/mcp/servers/{id}/inventory', tag: 'MCP', access: 'admin', summary: 'The inventory, in the input format of mcp-capability-registry', params: ID, response: InventorySchema,
+    method: 'GET', path: '/mcp/servers/{id}/inventory', tag: 'MCP', access: 'inspect', summary: 'The inventory, in the input format of mcp-capability-registry', params: ID, response: InventorySchema,
     handler: async ({ auth, params }) => (await serverOf(auth.orgId, params.id)).inventory,
   });
   routes.add({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { many, migrate } from '../src/db/database.ts';
+import { loadMigrations, many, migrate, one } from '../src/db/database.ts';
 import type { RouteSpec } from '../src/http.ts';
 import { addSampleData } from '../src/samples/sample-data.ts';
 import { emptyDatabase, world } from './helpers.ts';
@@ -9,8 +9,25 @@ describe('the database', () => {
   it('is brought up to date once, also when two servers start together', async () => {
     const { db } = await emptyDatabase();
     const both = await Promise.all([migrate(db), migrate(db)]);
-    expect(both.flat()).toEqual([1]);
+    expect(both.flat()).toEqual(loadMigrations().map((m) => m.version));
     expect(await migrate(db)).toEqual([]);
+  });
+
+  it('keeps the people of version 0.1.0 and their roles, and then allows an auditor', async () => {
+    const { db } = await emptyDatabase();
+    await migrate(db, loadMigrations().filter((m) => m.version === 1));
+    const org = (await one<{ id: string }>(db, "INSERT INTO organizations (name, created_at) VALUES ('Old', now()) RETURNING id"))!.id;
+    const join = async (role: string) => {
+      const user = (await one<{ id: string }>(db, "INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, 'x', 'x', now()) RETURNING id", [`${role}@example.com`]))!.id;
+      await db.query('INSERT INTO memberships (org_id, user_id, role, created_at) VALUES ($1, $2, $3, now())', [org, user, role]);
+    };
+    for (const role of ['viewer', 'operator', 'editor', 'admin']) await join(role);
+    await expect(join('auditor')).rejects.toThrow('memberships_role_check');
+    await migrate(db);
+    await db.query("DELETE FROM users WHERE email = 'auditor@example.com'");
+    await join('auditor');
+    expect((await many<{ role: string }>(db, 'SELECT role FROM memberships ORDER BY role')).map((r) => r.role)).toEqual(['admin', 'auditor', 'editor', 'operator', 'viewer']);
+    await expect(join('owner')).rejects.toThrow('memberships_role_check');
   });
 
   it('has the organisation in every table that is about one', async () => {

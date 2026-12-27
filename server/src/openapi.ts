@@ -21,11 +21,12 @@ const schema = (s: z.ZodType, io: 'input' | 'output'): Json => {
 
 const operationId = (r: RouteSpec) => r.method.toLowerCase() + r.path.replace(/[{}]/g, '').split(/[/-]/).filter(Boolean).map((p) => p[0]!.toUpperCase() + p.slice(1)).join('');
 
-const WHO: Record<string, string> = {
+const WHO: Record<RouteSpec['access'], string> = {
   public: 'Open to all.',
   session: 'For anyone who is signed in.',
   platform: 'For platform administrators.',
   view: 'For every member.',
+  inspect: 'For auditors and administrators.',
   run: 'For operators, editors and administrators.',
   approve: 'For operators, editors and administrators; an approval may ask for a higher role.',
   edit: 'For editors and administrators.',

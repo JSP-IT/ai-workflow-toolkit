@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { flow, node, publish, runNow, show, start, world } from './helpers.ts';
 
@@ -107,6 +110,23 @@ describe('accounts', () => {
     expect(log.map((e: { action: string }) => e.action)).toEqual(expect.arrayContaining(['connection.created', 'workflow.published', 'run.revealed']));
     const { rows } = await w.db.query('SELECT to_jsonb(c)::text AS row FROM connections c UNION ALL SELECT to_jsonb(a)::text FROM audit_log a');
     expect(JSON.stringify([rows, w.logs])).not.toContain('very-secret-key');
+  });
+
+  it('gives a new password on the command line, and ends the sessions', async () => {
+    const w = await world();
+    const o = await w.organization('Forgotten');
+    const email = (await o.admin('GET', '/me')).body.user.email as string;
+    const reset = (who: string) => promisify(execFile)(process.execPath, [join(import.meta.dirname, '../src/reset-password.ts'), who], { env: { ...process.env, DATABASE_URL: w.url } });
+    const { stdout } = await reset(email.toUpperCase());
+    expect((await o.admin('GET', '/me')).status).toBe(401);
+    expect((await w.anonymous('POST', '/auth/login', { email, password: /New password: (\S+)/.exec(stdout)![1] })).status).toBe(200);
+    await expect(reset('nobody@example.com')).rejects.toMatchObject({ code: 1 });
+  });
+
+  it('serves only its health when a process does nothing but background work', async () => {
+    const w = await world({ MODE: 'worker' });
+    expect((await w.anonymous('GET', '/api/health')).status).toBe(200);
+    for (const path of ['/auth/status', '/openapi.json', '/runs']) expect((await w.anonymous('GET', path)).status).toBe(404);
   });
 
   it('has a health check, security headers and no answers about its inside', async () => {

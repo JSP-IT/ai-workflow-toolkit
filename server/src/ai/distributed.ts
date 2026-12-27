@@ -4,7 +4,7 @@ import { callJson, joinUrl } from './http.ts';
 import { estimateTokens, type AiProvider, type ChatRequest, type ChatResult, type EmbedResult, type Message, type Usage } from './types.ts';
 
 /**
- * Sends AI work to a Distributed AI Framework through the documented REST API of its controller (docs/distributed-ai.md).
+ * Sends AI work to a Distributed AI Framework through the documented REST API of its controller (docs/integrations.md).
  * This application decides what is done and in which order; the framework decides on which machine it runs. One step is
  * one job with one item. The submission carries an idempotency key, so a step that is repeated after a restart finds the
  * job that it already sent.

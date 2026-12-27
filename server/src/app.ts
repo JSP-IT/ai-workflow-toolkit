@@ -85,6 +85,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
   });
 
+  // A process that only does background work tells whether it is well, and nothing else.
+  if (config.mode === 'worker') {
+    app.addHook('onRequest', async (request) => {
+      if (request.url !== '/api/health') throw notFound();
+    });
+  }
   app.addHook('onRequest', async (request, reply) => {
     for (const [k, v] of Object.entries(HEADERS)) reply.header(k, v);
     if (config.cookieSecure) reply.header('Strict-Transport-Security', 'max-age=31536000');

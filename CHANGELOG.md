@@ -17,6 +17,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Stopping the server no longer cancels the job that a step waits for in Distributed AI Framework.
 - A new attempt after a time limit or an answer in the wrong form starts a new job in Distributed AI Framework. It used to get
   the cancelled job or the same answer back.
+- The editor no longer says "Not saved yet" when a change was undone before it was saved.
 
 ## [0.1.0] - 2026-12-27
 

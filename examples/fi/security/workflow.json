@@ -1,0 +1,199 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Tietoturvakatselmuksen läpikäynti",
+  "description": "Lukee tietoturvakatselmuksen raportin, tiivistää avoimet riskit ja valmistelee tehtävälistan, jonka ihminen tarkistaa.",
+  "tags": [
+    "tietoturva",
+    "raportit"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Raportti saapuu",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "report",
+              "label": "Katselmuksen raportti (JSON)",
+              "type": "file",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "doc.read",
+        "name": "Lue tiedosto",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "maxCharacters": 100000,
+          "documents": "input.report"
+        }
+      },
+      {
+        "id": "risks",
+        "type": "data.security_report",
+        "name": "Etsi avoimet riskit",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "report": "steps.read.text"
+        }
+      },
+      {
+        "id": "any",
+        "type": "flow.condition",
+        "name": "Onko avoimia riskejä?",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "condition": "length(steps.risks.open) > 0"
+        }
+      },
+      {
+        "id": "summary",
+        "type": "ai.summarize",
+        "name": "Tiivistä riskit",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 4,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ join(map(steps.risks.open, it.title + \". \" + it.recommendation), \"\\n\") }}",
+          "focus": "mitä pitää tehdä ensin"
+        }
+      },
+      {
+        "id": "review",
+        "type": "ai.review",
+        "name": "Tarkista tehtävälista",
+        "position": {
+          "x": 1300,
+          "y": 62
+        },
+        "config": {
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Tehtävät: {{ steps.risks.title }}",
+          "instructions": "Avoimia riskejä on {{ length(steps.risks.open) }}. Tarkista tehtävät, niiden järjestys ja päivät.",
+          "text": "## Yhteenveto\n\n{{ steps.summary.text }}\n\n## Tehtävät\n\n{{ join(map(steps.risks.open, \"- [\" + upper(it.severity) + \"] \" + it.recommendation + \" (\" + it.id + \", viimeistään \" + coalesce(it.due, \"–\") + \")\"), \"\\n\") }}"
+        }
+      },
+      {
+        "id": "document",
+        "type": "doc.generate",
+        "name": "Tee asiakirja",
+        "position": {
+          "x": 1560,
+          "y": 62
+        },
+        "config": {
+          "format": "pdf",
+          "fileName": "Korjaustehtävät",
+          "content": "# {{ steps.risks.title }}\n\n{{ steps.review.text }}"
+        }
+      },
+      {
+        "id": "none",
+        "type": "notify",
+        "name": "Avoimia ei ole",
+        "position": {
+          "x": 1040,
+          "y": 244
+        },
+        "config": {
+          "role": "operator",
+          "title": "Raportissa ei ole avoimia riskejä",
+          "message": "{{ steps.risks.title }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Tulos",
+        "position": {
+          "x": 1820,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "open": "{{ length(steps.risks.open) }}",
+            "counts": "{{ steps.risks.counts }}",
+            "tasks": "{{ steps.document.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-risks",
+        "source": "read",
+        "output": "out",
+        "target": "risks"
+      },
+      {
+        "id": "risks:out-any",
+        "source": "risks",
+        "output": "out",
+        "target": "any"
+      },
+      {
+        "id": "any:true-summary",
+        "source": "any",
+        "output": "true",
+        "target": "summary"
+      },
+      {
+        "id": "any:false-none",
+        "source": "any",
+        "output": "false",
+        "target": "none"
+      },
+      {
+        "id": "summary:out-review",
+        "source": "summary",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-document",
+        "source": "review",
+        "output": "approved",
+        "target": "document"
+      },
+      {
+        "id": "document:out-result",
+        "source": "document",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

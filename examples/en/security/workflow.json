@@ -1,0 +1,199 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Security assessment review",
+  "description": "Reads the report of a security assessment, summarises the open risks and prepares a task list, which a person checks.",
+  "tags": [
+    "security",
+    "reports"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Report arrives",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "report",
+              "label": "Assessment report (JSON)",
+              "type": "file",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "doc.read",
+        "name": "Read the file",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "maxCharacters": 100000,
+          "documents": "input.report"
+        }
+      },
+      {
+        "id": "risks",
+        "type": "data.security_report",
+        "name": "Find the open risks",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "report": "steps.read.text"
+        }
+      },
+      {
+        "id": "any",
+        "type": "flow.condition",
+        "name": "Are there open risks?",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "condition": "length(steps.risks.open) > 0"
+        }
+      },
+      {
+        "id": "summary",
+        "type": "ai.summarize",
+        "name": "Summarise the risks",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 4,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ join(map(steps.risks.open, it.title + \". \" + it.recommendation), \"\\n\") }}",
+          "focus": "what to do first"
+        }
+      },
+      {
+        "id": "review",
+        "type": "ai.review",
+        "name": "Check the task list",
+        "position": {
+          "x": 1300,
+          "y": 62
+        },
+        "config": {
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Tasks from: {{ steps.risks.title }}",
+          "instructions": "{{ length(steps.risks.open) }} risks are open. Check the tasks, their order and their dates.",
+          "text": "## Summary\n\n{{ steps.summary.text }}\n\n## Tasks\n\n{{ join(map(steps.risks.open, \"- [\" + upper(it.severity) + \"] \" + it.recommendation + \" (\" + it.id + \", by \" + coalesce(it.due, \"–\") + \")\"), \"\\n\") }}"
+        }
+      },
+      {
+        "id": "document",
+        "type": "doc.generate",
+        "name": "Make the document",
+        "position": {
+          "x": 1560,
+          "y": 62
+        },
+        "config": {
+          "format": "pdf",
+          "fileName": "Remediation tasks",
+          "content": "# {{ steps.risks.title }}\n\n{{ steps.review.text }}"
+        }
+      },
+      {
+        "id": "none",
+        "type": "notify",
+        "name": "Nothing is open",
+        "position": {
+          "x": 1040,
+          "y": 244
+        },
+        "config": {
+          "role": "operator",
+          "title": "No open risks in the report",
+          "message": "{{ steps.risks.title }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Result",
+        "position": {
+          "x": 1820,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "open": "{{ length(steps.risks.open) }}",
+            "counts": "{{ steps.risks.counts }}",
+            "tasks": "{{ steps.document.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-risks",
+        "source": "read",
+        "output": "out",
+        "target": "risks"
+      },
+      {
+        "id": "risks:out-any",
+        "source": "risks",
+        "output": "out",
+        "target": "any"
+      },
+      {
+        "id": "any:true-summary",
+        "source": "any",
+        "output": "true",
+        "target": "summary"
+      },
+      {
+        "id": "any:false-none",
+        "source": "any",
+        "output": "false",
+        "target": "none"
+      },
+      {
+        "id": "summary:out-review",
+        "source": "summary",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-document",
+        "source": "review",
+        "output": "approved",
+        "target": "document"
+      },
+      {
+        "id": "document:out-result",
+        "source": "document",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

@@ -1,0 +1,224 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Tarjousluonnos",
+  "description": "Poimii pyynnöstä asiakkaan tarpeet, laskee hinnan tuntihinnastasi ja valmistelee tarjouksen tarkistettavaksi.",
+  "tags": [
+    "myynti",
+    "asiakirjat"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Pyyntö saapuu",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "request",
+              "label": "Asiakkaan pyyntö",
+              "type": "longtext",
+              "required": true
+            },
+            {
+              "name": "hourlyRate",
+              "label": "Tuntihinta ilman veroa (€)",
+              "type": "number",
+              "required": true,
+              "default": 75
+            }
+          ]
+        }
+      },
+      {
+        "id": "needs",
+        "type": "ai.extract",
+        "name": "Poimi tarpeet",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "customer",
+              "type": "text",
+              "required": true,
+              "description": "Asiakas, Yritys"
+            },
+            {
+              "name": "work",
+              "type": "text",
+              "required": true,
+              "description": "Työ, Tarve"
+            },
+            {
+              "name": "requirements",
+              "type": "list",
+              "required": false,
+              "description": "Vaatimukset"
+            },
+            {
+              "name": "hours",
+              "type": "number",
+              "required": false,
+              "description": "Arvioidut tunnit"
+            },
+            {
+              "name": "deadline",
+              "type": "date",
+              "required": false,
+              "description": "Toivottu valmistuminen, Määräaika"
+            }
+          ],
+          "maxTokens": 1024,
+          "text": "{{ input.request }}"
+        }
+      },
+      {
+        "id": "price",
+        "type": "data.transform",
+        "name": "Laske hinta",
+        "position": {
+          "x": 520,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "hours": "{{ coalesce(steps.needs.data.hours, 8) }}",
+            "net": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate, 2) }}",
+            "vat": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * vars.vatRate / 100, 2) }}",
+            "total": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * (1 + vars.vatRate / 100), 2) }}"
+          }
+        }
+      },
+      {
+        "id": "intro",
+        "type": "ai.summarize",
+        "name": "Kuvaa työ",
+        "position": {
+          "x": 520,
+          "y": 218
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 2,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ input.request }}",
+          "focus": "työ, jonka asiakas haluaa"
+        }
+      },
+      {
+        "id": "review",
+        "type": "human.approval",
+        "name": "Tarkista tarjous",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "data": {
+            "customer": "{{ steps.needs.data.customer }}",
+            "description": "{{ steps.intro.text }}",
+            "hours": "{{ steps.price.hours }}",
+            "net": "{{ steps.price.net }}",
+            "vat": "{{ steps.price.vat }}",
+            "total": "{{ steps.price.total }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Tarjous: {{ steps.needs.data.customer }}",
+          "instructions": "Tarkista kuvaus ja tunnit. Korjaa arvoja tarvittaessa."
+        }
+      },
+      {
+        "id": "document",
+        "type": "doc.generate",
+        "name": "Tee tarjous",
+        "position": {
+          "x": 1040,
+          "y": 140
+        },
+        "config": {
+          "format": "pdf",
+          "fileName": "Tarjous {{ steps.review.data.customer }}",
+          "content": "# Tarjous\n\n**Asiakas:** {{ steps.review.data.customer }}\n**Päivä:** {{ today() }}\n**Voimassa:** {{ addDays(today(), 30) }} asti\n\n## Työ\n\n{{ steps.review.data.description }}\n\n{{ join(map(steps.needs.data.requirements ?? [], \"- \" + it), \"\\n\") }}\n\n## Hinta\n\n- Arvioidut tunnit: {{ steps.review.data.hours }}\n- Hinta ilman veroa: {{ steps.review.data.net }} €\n- ALV {{ vars.vatRate }} %: {{ steps.review.data.vat }} €\n- Yhteensä: {{ steps.review.data.total }} €\n"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Tulos",
+        "position": {
+          "x": 1300,
+          "y": 140
+        },
+        "config": {
+          "values": {
+            "total": "{{ steps.review.data.total }}",
+            "quotation": "{{ steps.document.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-needs",
+        "source": "start",
+        "output": "out",
+        "target": "needs"
+      },
+      {
+        "id": "needs:out-price",
+        "source": "needs",
+        "output": "out",
+        "target": "price"
+      },
+      {
+        "id": "needs:out-intro",
+        "source": "needs",
+        "output": "out",
+        "target": "intro"
+      },
+      {
+        "id": "price:out-review",
+        "source": "price",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "intro:out-review",
+        "source": "intro",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-document",
+        "source": "review",
+        "output": "approved",
+        "target": "document"
+      },
+      {
+        "id": "document:out-result",
+        "source": "document",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": [
+      {
+        "name": "vatRate",
+        "value": 25.5
+      }
+    ]
+  },
+  "requires": []
+}

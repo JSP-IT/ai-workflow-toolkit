@@ -1,0 +1,297 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Invoice processing",
+  "description": "Reads an invoice, picks out the important fields, checks them and asks a person to approve the invoice before it is exported.",
+  "tags": [
+    "finance",
+    "documents"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Invoice arrives",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "invoice",
+              "label": "Invoice (PDF, Word or text)",
+              "type": "file",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "doc.read",
+        "name": "Read the invoice",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "maxCharacters": 100000,
+          "documents": "input.invoice"
+        }
+      },
+      {
+        "id": "extract",
+        "type": "ai.extract",
+        "name": "Pick out the fields",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "supplier",
+              "type": "text",
+              "required": true,
+              "description": "Supplier, Seller"
+            },
+            {
+              "name": "invoiceNumber",
+              "type": "text",
+              "required": true,
+              "description": "Invoice number"
+            },
+            {
+              "name": "invoiceDate",
+              "type": "date",
+              "required": true,
+              "description": "Invoice date"
+            },
+            {
+              "name": "dueDate",
+              "type": "date",
+              "required": true,
+              "description": "Due date"
+            },
+            {
+              "name": "net",
+              "type": "number",
+              "required": true,
+              "description": "Total without VAT"
+            },
+            {
+              "name": "vat",
+              "type": "number",
+              "required": true,
+              "description": "VAT"
+            },
+            {
+              "name": "total",
+              "type": "number",
+              "required": true,
+              "description": "Total to pay"
+            },
+            {
+              "name": "reference",
+              "type": "text",
+              "required": false,
+              "description": "Payment reference"
+            }
+          ],
+          "maxTokens": 1024,
+          "text": "{{ steps.read.text }}"
+        }
+      },
+      {
+        "id": "check",
+        "type": "data.validate",
+        "name": "Check the invoice",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "rules": [
+            {
+              "id": "fields",
+              "name": "All required fields were found",
+              "condition": "length(steps.extract.missing) == 0"
+            },
+            {
+              "id": "sum",
+              "name": "The total is the net and the VAT together",
+              "condition": "abs((steps.extract.data.net ?? 0) + (steps.extract.data.vat ?? 0) - (steps.extract.data.total ?? 0)) < 0.02"
+            },
+            {
+              "id": "due",
+              "name": "The due date is not before the invoice date",
+              "condition": "(daysBetween(steps.extract.data.invoiceDate, steps.extract.data.dueDate) ?? -1) >= 0"
+            }
+          ]
+        }
+      },
+      {
+        "id": "approve",
+        "type": "human.approval",
+        "name": "Approve the invoice",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "data": {
+            "supplier": "{{ steps.extract.data.supplier }}",
+            "invoiceNumber": "{{ steps.extract.data.invoiceNumber }}",
+            "invoiceDate": "{{ steps.extract.data.invoiceDate }}",
+            "dueDate": "{{ steps.extract.data.dueDate }}",
+            "net": "{{ steps.extract.data.net }}",
+            "vat": "{{ steps.extract.data.vat }}",
+            "total": "{{ steps.extract.data.total }}",
+            "reference": "{{ steps.extract.data.reference }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Invoice {{ steps.extract.data.invoiceNumber }} from {{ steps.extract.data.supplier }}",
+          "instructions": "Compare the fields with the invoice. Correct them if needed."
+        }
+      },
+      {
+        "id": "fix",
+        "type": "human.approval",
+        "name": "Correct the invoice",
+        "position": {
+          "x": 1040,
+          "y": 244
+        },
+        "config": {
+          "data": {
+            "supplier": "{{ steps.extract.data.supplier }}",
+            "invoiceNumber": "{{ steps.extract.data.invoiceNumber }}",
+            "invoiceDate": "{{ steps.extract.data.invoiceDate }}",
+            "dueDate": "{{ steps.extract.data.dueDate }}",
+            "net": "{{ steps.extract.data.net }}",
+            "vat": "{{ steps.extract.data.vat }}",
+            "total": "{{ steps.extract.data.total }}",
+            "reference": "{{ steps.extract.data.reference }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "An invoice needs correcting: {{ join(steps.check.errors, \"; \") }}",
+          "instructions": "Some of the checks did not pass. Correct the fields, or reject the invoice."
+        }
+      },
+      {
+        "id": "export",
+        "type": "file.export",
+        "name": "Export to CSV",
+        "position": {
+          "x": 1300,
+          "y": 62
+        },
+        "config": {
+          "format": "csv",
+          "fileName": "approved-invoice",
+          "data": "steps.approve.data ?? steps.fix.data"
+        }
+      },
+      {
+        "id": "rejected",
+        "type": "notify",
+        "name": "Tell about the rejection",
+        "position": {
+          "x": 1300,
+          "y": 244
+        },
+        "config": {
+          "role": "operator",
+          "title": "An invoice was rejected",
+          "message": "{{ steps.approve.comment ?? steps.fix.comment }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Result",
+        "position": {
+          "x": 1560,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "invoice": "{{ steps.approve.data ?? steps.fix.data }}",
+            "file": "{{ steps.export.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-extract",
+        "source": "read",
+        "output": "out",
+        "target": "extract"
+      },
+      {
+        "id": "extract:out-check",
+        "source": "extract",
+        "output": "out",
+        "target": "check"
+      },
+      {
+        "id": "check:valid-approve",
+        "source": "check",
+        "output": "valid",
+        "target": "approve"
+      },
+      {
+        "id": "check:invalid-fix",
+        "source": "check",
+        "output": "invalid",
+        "target": "fix"
+      },
+      {
+        "id": "approve:approved-export",
+        "source": "approve",
+        "output": "approved",
+        "target": "export"
+      },
+      {
+        "id": "fix:approved-export",
+        "source": "fix",
+        "output": "approved",
+        "target": "export"
+      },
+      {
+        "id": "approve:rejected-rejected",
+        "source": "approve",
+        "output": "rejected",
+        "target": "rejected"
+      },
+      {
+        "id": "fix:rejected-rejected",
+        "source": "fix",
+        "output": "rejected",
+        "target": "rejected"
+      },
+      {
+        "id": "export:out-result",
+        "source": "export",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

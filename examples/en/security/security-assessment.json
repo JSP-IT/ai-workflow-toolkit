@@ -1,0 +1,61 @@
+{
+  "format": "security-audit-report",
+  "version": 1,
+  "kind": "technical",
+  "language": "en",
+  "organization": "Example Company Ltd",
+  "generatedAt": "2026-12-10T09:00:00Z",
+  "assessment": {
+    "title": "Security assessment, example company"
+  },
+  "risks": [
+    {
+      "number": 1,
+      "title": "Administrators sign in without a second factor",
+      "description": "",
+      "category": "Identity and access",
+      "severity": "high",
+      "status": "open",
+      "owner": null,
+      "dueOn": "2027-01-15",
+      "remediation": "Turn on multi-factor authentication for all administrators.",
+      "actions": []
+    },
+    {
+      "number": 2,
+      "title": "Restoring a backup has never been tried",
+      "description": "",
+      "category": "Backup",
+      "severity": "critical",
+      "status": "open",
+      "owner": null,
+      "dueOn": "2027-01-08",
+      "remediation": "Restore one backup to a test server and write down the result.",
+      "actions": []
+    },
+    {
+      "number": 3,
+      "title": "Two laptops miss the latest updates",
+      "description": "",
+      "category": "Updates",
+      "severity": "medium",
+      "status": "open",
+      "owner": null,
+      "dueOn": "2027-01-31",
+      "remediation": "Install the updates and turn on automatic updates.",
+      "actions": []
+    },
+    {
+      "number": 4,
+      "title": "An old account of a former employee",
+      "description": "",
+      "category": "Identity and access",
+      "severity": "high",
+      "status": "closed",
+      "owner": null,
+      "dueOn": null,
+      "remediation": "Remove the account.",
+      "actions": []
+    }
+  ]
+}

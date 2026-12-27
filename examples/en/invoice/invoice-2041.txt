@@ -1,0 +1,14 @@
+INVOICE
+
+Supplier: Northwind Office Supplies Ltd
+Invoice number: 2041
+Invoice date: 2026-12-01
+Due date: 2026-12-31
+Payment reference: 20411
+
+- 4 desk lamps, 40.00 each
+- 2 office chairs, 120.00 each
+
+Total without VAT: 400.00
+VAT: 102.00
+Total to pay: 502.00

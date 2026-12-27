@@ -1,0 +1,224 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Quotation draft",
+  "description": "Picks out the customer's needs from a request, calculates a price from your hourly rate and prepares a quotation for review.",
+  "tags": [
+    "sales",
+    "documents"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Request arrives",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "request",
+              "label": "Customer's request",
+              "type": "longtext",
+              "required": true
+            },
+            {
+              "name": "hourlyRate",
+              "label": "Hourly rate without VAT (€)",
+              "type": "number",
+              "required": true,
+              "default": 75
+            }
+          ]
+        }
+      },
+      {
+        "id": "needs",
+        "type": "ai.extract",
+        "name": "Pick out the needs",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "customer",
+              "type": "text",
+              "required": true,
+              "description": "Customer, Company"
+            },
+            {
+              "name": "work",
+              "type": "text",
+              "required": true,
+              "description": "Work, Need"
+            },
+            {
+              "name": "requirements",
+              "type": "list",
+              "required": false,
+              "description": "Requirements"
+            },
+            {
+              "name": "hours",
+              "type": "number",
+              "required": false,
+              "description": "Estimated hours"
+            },
+            {
+              "name": "deadline",
+              "type": "date",
+              "required": false,
+              "description": "Wanted by, Deadline"
+            }
+          ],
+          "maxTokens": 1024,
+          "text": "{{ input.request }}"
+        }
+      },
+      {
+        "id": "price",
+        "type": "data.transform",
+        "name": "Calculate the price",
+        "position": {
+          "x": 520,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "hours": "{{ coalesce(steps.needs.data.hours, 8) }}",
+            "net": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate, 2) }}",
+            "vat": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * vars.vatRate / 100, 2) }}",
+            "total": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * (1 + vars.vatRate / 100), 2) }}"
+          }
+        }
+      },
+      {
+        "id": "intro",
+        "type": "ai.summarize",
+        "name": "Describe the work",
+        "position": {
+          "x": 520,
+          "y": 218
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 2,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ input.request }}",
+          "focus": "the work that the customer wants"
+        }
+      },
+      {
+        "id": "review",
+        "type": "human.approval",
+        "name": "Check the quotation",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "data": {
+            "customer": "{{ steps.needs.data.customer }}",
+            "description": "{{ steps.intro.text }}",
+            "hours": "{{ steps.price.hours }}",
+            "net": "{{ steps.price.net }}",
+            "vat": "{{ steps.price.vat }}",
+            "total": "{{ steps.price.total }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Quotation for {{ steps.needs.data.customer }}",
+          "instructions": "Check the description and the hours. Correct the values if needed."
+        }
+      },
+      {
+        "id": "document",
+        "type": "doc.generate",
+        "name": "Make the quotation",
+        "position": {
+          "x": 1040,
+          "y": 140
+        },
+        "config": {
+          "format": "pdf",
+          "fileName": "Quotation {{ steps.review.data.customer }}",
+          "content": "# Quotation\n\n**Customer:** {{ steps.review.data.customer }}\n**Date:** {{ today() }}\n**Valid until:** {{ addDays(today(), 30) }}\n\n## The work\n\n{{ steps.review.data.description }}\n\n{{ join(map(steps.needs.data.requirements ?? [], \"- \" + it), \"\\n\") }}\n\n## Price\n\n- Estimated hours: {{ steps.review.data.hours }}\n- Price without VAT: {{ steps.review.data.net }} €\n- VAT {{ vars.vatRate }} %: {{ steps.review.data.vat }} €\n- Total: {{ steps.review.data.total }} €\n"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Result",
+        "position": {
+          "x": 1300,
+          "y": 140
+        },
+        "config": {
+          "values": {
+            "total": "{{ steps.review.data.total }}",
+            "quotation": "{{ steps.document.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-needs",
+        "source": "start",
+        "output": "out",
+        "target": "needs"
+      },
+      {
+        "id": "needs:out-price",
+        "source": "needs",
+        "output": "out",
+        "target": "price"
+      },
+      {
+        "id": "needs:out-intro",
+        "source": "needs",
+        "output": "out",
+        "target": "intro"
+      },
+      {
+        "id": "price:out-review",
+        "source": "price",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "intro:out-review",
+        "source": "intro",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-document",
+        "source": "review",
+        "output": "approved",
+        "target": "document"
+      },
+      {
+        "id": "document:out-result",
+        "source": "document",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": [
+      {
+        "name": "vatRate",
+        "value": 25.5
+      }
+    ]
+  },
+  "requires": []
+}

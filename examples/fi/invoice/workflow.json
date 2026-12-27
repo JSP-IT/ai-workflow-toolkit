@@ -1,0 +1,297 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Laskun käsittely",
+  "description": "Lukee laskun, poimii tärkeät kentät, tarkistaa ne ja pyytää ihmistä hyväksymään laskun ennen vientiä.",
+  "tags": [
+    "talous",
+    "asiakirjat"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Lasku saapuu",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "invoice",
+              "label": "Lasku (PDF, Word tai teksti)",
+              "type": "file",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "doc.read",
+        "name": "Lue lasku",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "maxCharacters": 100000,
+          "documents": "input.invoice"
+        }
+      },
+      {
+        "id": "extract",
+        "type": "ai.extract",
+        "name": "Poimi kentät",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "supplier",
+              "type": "text",
+              "required": true,
+              "description": "Toimittaja, Myyjä"
+            },
+            {
+              "name": "invoiceNumber",
+              "type": "text",
+              "required": true,
+              "description": "Laskun numero"
+            },
+            {
+              "name": "invoiceDate",
+              "type": "date",
+              "required": true,
+              "description": "Laskun päivä"
+            },
+            {
+              "name": "dueDate",
+              "type": "date",
+              "required": true,
+              "description": "Eräpäivä"
+            },
+            {
+              "name": "net",
+              "type": "number",
+              "required": true,
+              "description": "Veroton summa"
+            },
+            {
+              "name": "vat",
+              "type": "number",
+              "required": true,
+              "description": "Arvonlisävero, ALV"
+            },
+            {
+              "name": "total",
+              "type": "number",
+              "required": true,
+              "description": "Maksettava yhteensä"
+            },
+            {
+              "name": "reference",
+              "type": "text",
+              "required": false,
+              "description": "Viitenumero"
+            }
+          ],
+          "maxTokens": 1024,
+          "text": "{{ steps.read.text }}"
+        }
+      },
+      {
+        "id": "check",
+        "type": "data.validate",
+        "name": "Tarkista lasku",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "rules": [
+            {
+              "id": "fields",
+              "name": "Kaikki pakolliset kentät löytyivät",
+              "condition": "length(steps.extract.missing) == 0"
+            },
+            {
+              "id": "sum",
+              "name": "Loppusumma on veroton summa ja vero yhteensä",
+              "condition": "abs((steps.extract.data.net ?? 0) + (steps.extract.data.vat ?? 0) - (steps.extract.data.total ?? 0)) < 0.02"
+            },
+            {
+              "id": "due",
+              "name": "Eräpäivä ei ole ennen laskun päivää",
+              "condition": "(daysBetween(steps.extract.data.invoiceDate, steps.extract.data.dueDate) ?? -1) >= 0"
+            }
+          ]
+        }
+      },
+      {
+        "id": "approve",
+        "type": "human.approval",
+        "name": "Hyväksy lasku",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "data": {
+            "supplier": "{{ steps.extract.data.supplier }}",
+            "invoiceNumber": "{{ steps.extract.data.invoiceNumber }}",
+            "invoiceDate": "{{ steps.extract.data.invoiceDate }}",
+            "dueDate": "{{ steps.extract.data.dueDate }}",
+            "net": "{{ steps.extract.data.net }}",
+            "vat": "{{ steps.extract.data.vat }}",
+            "total": "{{ steps.extract.data.total }}",
+            "reference": "{{ steps.extract.data.reference }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Lasku {{ steps.extract.data.invoiceNumber }}, {{ steps.extract.data.supplier }}",
+          "instructions": "Vertaa kenttiä laskuun. Korjaa ne tarvittaessa."
+        }
+      },
+      {
+        "id": "fix",
+        "type": "human.approval",
+        "name": "Korjaa lasku",
+        "position": {
+          "x": 1040,
+          "y": 244
+        },
+        "config": {
+          "data": {
+            "supplier": "{{ steps.extract.data.supplier }}",
+            "invoiceNumber": "{{ steps.extract.data.invoiceNumber }}",
+            "invoiceDate": "{{ steps.extract.data.invoiceDate }}",
+            "dueDate": "{{ steps.extract.data.dueDate }}",
+            "net": "{{ steps.extract.data.net }}",
+            "vat": "{{ steps.extract.data.vat }}",
+            "total": "{{ steps.extract.data.total }}",
+            "reference": "{{ steps.extract.data.reference }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Lasku vaatii korjausta: {{ join(steps.check.errors, \"; \") }}",
+          "instructions": "Osa tarkistuksista ei mennyt läpi. Korjaa kentät tai hylkää lasku."
+        }
+      },
+      {
+        "id": "export",
+        "type": "file.export",
+        "name": "Vie CSV-tiedostoon",
+        "position": {
+          "x": 1300,
+          "y": 62
+        },
+        "config": {
+          "format": "csv",
+          "fileName": "hyväksytty-lasku",
+          "data": "steps.approve.data ?? steps.fix.data"
+        }
+      },
+      {
+        "id": "rejected",
+        "type": "notify",
+        "name": "Ilmoita hylkäyksestä",
+        "position": {
+          "x": 1300,
+          "y": 244
+        },
+        "config": {
+          "role": "operator",
+          "title": "Lasku hylättiin",
+          "message": "{{ steps.approve.comment ?? steps.fix.comment }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Tulos",
+        "position": {
+          "x": 1560,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "invoice": "{{ steps.approve.data ?? steps.fix.data }}",
+            "file": "{{ steps.export.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-extract",
+        "source": "read",
+        "output": "out",
+        "target": "extract"
+      },
+      {
+        "id": "extract:out-check",
+        "source": "extract",
+        "output": "out",
+        "target": "check"
+      },
+      {
+        "id": "check:valid-approve",
+        "source": "check",
+        "output": "valid",
+        "target": "approve"
+      },
+      {
+        "id": "check:invalid-fix",
+        "source": "check",
+        "output": "invalid",
+        "target": "fix"
+      },
+      {
+        "id": "approve:approved-export",
+        "source": "approve",
+        "output": "approved",
+        "target": "export"
+      },
+      {
+        "id": "fix:approved-export",
+        "source": "fix",
+        "output": "approved",
+        "target": "export"
+      },
+      {
+        "id": "approve:rejected-rejected",
+        "source": "approve",
+        "output": "rejected",
+        "target": "rejected"
+      },
+      {
+        "id": "fix:rejected-rejected",
+        "source": "fix",
+        "output": "rejected",
+        "target": "rejected"
+      },
+      {
+        "id": "export:out-result",
+        "source": "export",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

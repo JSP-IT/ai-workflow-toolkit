@@ -1,0 +1,61 @@
+{
+  "format": "security-audit-report",
+  "version": 1,
+  "kind": "technical",
+  "language": "fi",
+  "organization": "Esimerkkiyritys Oy",
+  "generatedAt": "2026-12-10T09:00:00Z",
+  "assessment": {
+    "title": "Tietoturvakatselmus, esimerkkiyritys"
+  },
+  "risks": [
+    {
+      "number": 1,
+      "title": "Ylläpitäjät kirjautuvat ilman toista tunnistetta",
+      "description": "",
+      "category": "Käyttäjät ja oikeudet",
+      "severity": "high",
+      "status": "open",
+      "owner": null,
+      "dueOn": "2027-01-15",
+      "remediation": "Ota monivaiheinen tunnistautuminen käyttöön kaikille ylläpitäjille.",
+      "actions": []
+    },
+    {
+      "number": 2,
+      "title": "Varmuuskopion palautusta ei ole koskaan kokeiltu",
+      "description": "",
+      "category": "Varmuuskopiointi",
+      "severity": "critical",
+      "status": "open",
+      "owner": null,
+      "dueOn": "2027-01-08",
+      "remediation": "Palauta yksi varmuuskopio testipalvelimelle ja kirjaa tulos.",
+      "actions": []
+    },
+    {
+      "number": 3,
+      "title": "Kahdesta kannettavasta puuttuvat uusimmat päivitykset",
+      "description": "",
+      "category": "Päivitykset",
+      "severity": "medium",
+      "status": "open",
+      "owner": null,
+      "dueOn": "2027-01-31",
+      "remediation": "Asenna päivitykset ja ota automaattiset päivitykset käyttöön.",
+      "actions": []
+    },
+    {
+      "number": 4,
+      "title": "Entisen työntekijän vanha tunnus",
+      "description": "",
+      "category": "Käyttäjät ja oikeudet",
+      "severity": "high",
+      "status": "closed",
+      "owner": null,
+      "dueOn": null,
+      "remediation": "Poista tunnus.",
+      "actions": []
+    }
+  ]
+}

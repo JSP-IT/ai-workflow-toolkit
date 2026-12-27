@@ -1,0 +1,151 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Asiakirjojen tiivistelmät",
+  "description": "Tiivistää useita asiakirjoja yksi kerrallaan, kirjoittaa niistä yhteenvedon ja tekee PDF-raportin.",
+  "tags": [
+    "asiakirjat",
+    "raportit"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Asiakirjat",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "documents",
+              "label": "Asiakirjat",
+              "type": "files",
+              "required": true
+            },
+            {
+              "name": "title",
+              "label": "Raportin otsikko",
+              "type": "text",
+              "required": false,
+              "default": "Yhteenveto asiakirjoista"
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "doc.read",
+        "name": "Lue asiakirjat",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "maxCharacters": 100000,
+          "documents": "input.documents"
+        }
+      },
+      {
+        "id": "each",
+        "type": "ai.summarize",
+        "name": "Tiivistä jokainen",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 3,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ item.text }}"
+        },
+        "settings": {
+          "forEach": "steps.read.documents"
+        }
+      },
+      {
+        "id": "all",
+        "type": "ai.summarize",
+        "name": "Tiivistä kaikki",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 4,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ join(map(steps.each.items, it.text), \"\\n\\n\") }}"
+        }
+      },
+      {
+        "id": "report",
+        "type": "doc.generate",
+        "name": "Tee raportti",
+        "position": {
+          "x": 1040,
+          "y": 140
+        },
+        "config": {
+          "format": "pdf",
+          "fileName": "{{ input.title }}",
+          "content": "# {{ input.title }}\n\nTehty {{ today() }} {{ length(steps.read.documents) }} asiakirjasta.\n\n## Lyhyesti\n\n{{ steps.all.text }}\n\n## Asiakirjoittain\n\n{{ join(map(steps.read.documents, \"### \" + it.name + \"\\n\\n\" + steps.each.items[index].text), \"\\n\\n\") }}\n\nTiivistelmät on kirjoittanut tekoäly. Tarkista tärkeät tiedot asiakirjoista."
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Tulos",
+        "position": {
+          "x": 1300,
+          "y": 140
+        },
+        "config": {
+          "values": {
+            "summary": "{{ steps.all.text }}",
+            "report": "{{ steps.report.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-each",
+        "source": "read",
+        "output": "out",
+        "target": "each"
+      },
+      {
+        "id": "each:out-all",
+        "source": "each",
+        "output": "out",
+        "target": "all"
+      },
+      {
+        "id": "all:out-report",
+        "source": "all",
+        "output": "out",
+        "target": "report"
+      },
+      {
+        "id": "report:out-result",
+        "source": "report",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

@@ -1,0 +1,151 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Document summaries",
+  "description": "Summarises several documents one by one, writes a summary of them all and makes a PDF report.",
+  "tags": [
+    "documents",
+    "reports"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Documents",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "documents",
+              "label": "Documents",
+              "type": "files",
+              "required": true
+            },
+            {
+              "name": "title",
+              "label": "Title of the report",
+              "type": "text",
+              "required": false,
+              "default": "Summary of documents"
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "doc.read",
+        "name": "Read the documents",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "maxCharacters": 100000,
+          "documents": "input.documents"
+        }
+      },
+      {
+        "id": "each",
+        "type": "ai.summarize",
+        "name": "Summarise each one",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 3,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ item.text }}"
+        },
+        "settings": {
+          "forEach": "steps.read.documents"
+        }
+      },
+      {
+        "id": "all",
+        "type": "ai.summarize",
+        "name": "Summarise all",
+        "position": {
+          "x": 780,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "sentences": 4,
+          "language": "same",
+          "maxTokens": 1024,
+          "text": "{{ join(map(steps.each.items, it.text), \"\\n\\n\") }}"
+        }
+      },
+      {
+        "id": "report",
+        "type": "doc.generate",
+        "name": "Make the report",
+        "position": {
+          "x": 1040,
+          "y": 140
+        },
+        "config": {
+          "format": "pdf",
+          "fileName": "{{ input.title }}",
+          "content": "# {{ input.title }}\n\nMade {{ today() }} from {{ length(steps.read.documents) }} documents.\n\n## In short\n\n{{ steps.all.text }}\n\n## Document by document\n\n{{ join(map(steps.read.documents, \"### \" + it.name + \"\\n\\n\" + steps.each.items[index].text), \"\\n\\n\") }}\n\nThe summaries were written by an AI. Check the important facts in the documents."
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Result",
+        "position": {
+          "x": 1300,
+          "y": 140
+        },
+        "config": {
+          "values": {
+            "summary": "{{ steps.all.text }}",
+            "report": "{{ steps.report.document }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-each",
+        "source": "read",
+        "output": "out",
+        "target": "each"
+      },
+      {
+        "id": "each:out-all",
+        "source": "each",
+        "output": "out",
+        "target": "all"
+      },
+      {
+        "id": "all:out-report",
+        "source": "all",
+        "output": "out",
+        "target": "report"
+      },
+      {
+        "id": "report:out-result",
+        "source": "report",
+        "output": "out",
+        "target": "result"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

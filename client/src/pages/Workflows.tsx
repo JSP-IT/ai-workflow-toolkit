@@ -1,3 +1,4 @@
+import { DEFINITION_FORMAT } from '@awt/shared';
 import { Copy, Download, EllipsisVertical, Play, Plus, Upload, Workflow as WorkflowIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -77,6 +78,7 @@ export function Workflows() {
       } catch {
         throw new ApiError(400, 'definition', 'The file is not JSON');
       }
+      if ((body as { format?: unknown } | null)?.format !== DEFINITION_FORMAT) throw new ApiError(400, 'definition', `The format of the file is not ${DEFINITION_FORMAT}`);
       const { workflow, missing: gone } = await api.post<Imported>('/workflows/import', body);
       if (gone.length === 0) return navigate(`/workflows/${workflow.id}`);
       setMissing({ id: workflow.id, names: gone.map((g) => g.name).join(', ') });

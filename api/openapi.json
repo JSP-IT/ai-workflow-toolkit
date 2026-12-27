@@ -132,7 +132,7 @@
           "Account"
         ],
         "summary": "Make the first administrator and organisation",
-        "description": "Works only while there are no accounts. The code is in the log of the server. Open to all.",
+        "description": "Works only while there are no accounts. The code is that of the setting SETUP_CODE, or in the log of the server. Open to all.",
         "requestBody": {
           "required": true,
           "description": "What the server checks and uses",

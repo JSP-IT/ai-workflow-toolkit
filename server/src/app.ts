@@ -71,7 +71,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     logger: deps.logTo ? { level: 'info', stream: deps.logTo } : false,
   });
   const engine = new Engine({ db, config, box, outbound, now, log: (level, message, data) => app.log[level](data ?? {}, message) });
-  const context: AppContext = { config, db, box, outbound, engine, now, setupCode: randomBytes(9).toString('base64url') };
+  const context: AppContext = { config, db, box, outbound, engine, now, setupCode: config.setupCode || randomBytes(9).toString('base64url') };
   app.decorate('context', context);
 
   // The raw text of a webhook is needed for its signature, so JSON is read here.

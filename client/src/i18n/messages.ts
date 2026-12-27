@@ -76,7 +76,7 @@ export const messages = {
   'auth.password': ['Password', 'Salasana'],
   'auth.expired': ['Your session has ended. Sign in again.', 'Istuntosi on päättynyt. Kirjaudu uudelleen.'],
   'auth.setup': ['Set up the application', 'Ota sovellus käyttöön'],
-  'auth.setupText': ['Make the first administrator and the first organisation. The setup code is in the log of the server.', 'Luo ensimmäinen ylläpitäjä ja ensimmäinen organisaatio. Käyttöönottokoodi on palvelimen lokissa.'],
+  'auth.setupText': ['Make the first administrator and the first organisation. The setup code is in the log of the server, or in its setting SETUP_CODE.', 'Luo ensimmäinen ylläpitäjä ja ensimmäinen organisaatio. Käyttöönottokoodi on palvelimen lokissa tai sen asetuksessa SETUP_CODE.'],
   'auth.code': ['Setup code', 'Käyttöönottokoodi'],
   'auth.organization': ['Name of the organisation', 'Organisaation nimi'],
   'auth.yourName': ['Your name', 'Nimesi'],

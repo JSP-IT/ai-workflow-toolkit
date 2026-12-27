@@ -10,6 +10,7 @@ services:
     environment:
       DATABASE_URL: postgres://awt:${POSTGRES_PASSWORD}@db:5432/awt
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the file .env}
+      SETUP_CODE: ${SETUP_CODE:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}

@@ -48,7 +48,7 @@ export function accountRoutes(routes: Routes, ctx: AppContext): void {
   });
   routes.add({
     method: 'POST', path: '/auth/setup', tag: 'Account', access: 'public', summary: 'Make the first administrator and organisation',
-    description: 'Works only while there are no accounts. The code is in the log of the server.',
+    description: 'Works only while there are no accounts. The code is that of the setting SETUP_CODE, or in the log of the server.',
     body: z.strictObject({ code: z.string().max(100), organization: name, name, email, password, locale: locale.default('en') }), response: Ok,
     handler: async ({ body, request, reply }) => {
       if (limiter.blocked(request.ip, now())) throw new HttpError(429, 'too_many_attempts', 'Too many attempts. Try again later.');

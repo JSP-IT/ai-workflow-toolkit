@@ -13,6 +13,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   the administrator wants, only after a person has allowed it.
 - The role *Auditor*: reads what a viewer reads, and also the audit log, the people and the settings without secrets. It
   changes nothing and cannot decide on approvals.
+- The setting `SETUP_CODE` for the code of the first administrator. It is then not written to the log.
 
 ### Fixed
 

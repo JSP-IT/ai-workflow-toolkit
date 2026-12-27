@@ -30,6 +30,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A new attempt after a time limit or an answer in the wrong form starts a new job in Distributed AI Framework. It used to get
   the cancelled job or the same answer back.
 - The editor no longer says "Not saved yet" when a change was undone before it was saved.
+- The ready workflows tell the operators when a person rejects. The run used to end there without a word, and the editor
+  counted it as a problem.
+- A web address in the results of a run and in an approval is a link.
+- Long names fit in the component library, and the hint of the search field of the runs is readable in full.
 
 ## [0.1.0] - 2026-12-27
 

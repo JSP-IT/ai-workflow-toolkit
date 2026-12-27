@@ -1,4 +1,4 @@
-import { hasErrors, validateDefinition } from '@awt/shared';
+import { validateDefinition } from '@awt/shared';
 import { describe, expect, it } from 'vitest';
 import { TEMPLATES } from '../src/samples/templates.ts';
 import { documentText } from '../src/services/documents.ts';
@@ -43,7 +43,7 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
   };
 
   it.each(TEMPLATES.map((t) => t(language)).filter((t) => !t.needs).map((t) => [t.key, t] as const))('%s runs to the end with the mock provider', async (key, template) => {
-    expect(hasErrors(validateDefinition(template.definition))).toBe(false);
+    expect(validateDefinition(template.definition)).toEqual([]);
     const made = await o.editor('POST', `/templates/${key}/use`, { language });
     expect(made.status).toBe(201);
     expect(made.body.issues.filter((i: { severity: string }) => i.severity === 'error')).toEqual([]);
@@ -87,7 +87,7 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
   it('search-quality measures by its schedule, and sends only what a person has approved', async () => {
     const template = TEMPLATES.map((t) => t(language)).find((t) => t.key === 'search-quality')!;
     // Only the connections and the two ids are left to choose.
-    expect(validateDefinition(template.definition).filter((i) => i.severity === 'error').map((i) => `${i.nodeId} ${i.field}`).sort()).toEqual(['measure connectionId', 'measure datasetId', 'measure endpointId', 'send connectionId']);
+    expect(validateDefinition(template.definition).map((i) => `${i.nodeId} ${i.field}`).sort()).toEqual(['measure connectionId', 'measure datasetId', 'measure endpointId', 'send connectionId']);
     expect((await o.viewer('GET', `/templates?language=${language}`)).body.find((t: { key: string }) => t.key === 'search-quality').needs).toEqual(['rag-quality', 'security-audit']);
     expect((await o.editor('POST', '/templates/search-quality/use', { language, timeZone: 'Nowhere/Town' })).body.error).toBe('schedule');
     const made = (await o.editor('POST', '/templates/search-quality/use', { language, timeZone: 'Europe/Helsinki' })).body;
@@ -123,6 +123,13 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     expect(run.status, JSON.stringify(run.error)).toBe('succeeded');
     expect(rawNames(run)).toEqual([]);
     expect(step(run, 'send')).toMatchObject({ input: { findings: [{ severity: 'medium', code: 'q-1' }] }, output: { count: 1 } });
+
+    const refused = await go();
+    const second = (await o.operator('GET', '/approvals')).body.items.find((a: { runId: string }) => a.runId === refused.id);
+    await o.operator('POST', `/approvals/${second.id}/decide`, { decision: 'rejected', comment: 'known' });
+    await w.drain();
+    expect(statuses(await show(o, refused.id))).toMatchObject({ declined: 'succeeded', send: 'skipped' });
+    expect(systems.received.filter((r) => r.path === '/api/v1/ingest')).toHaveLength(1);
 
     [regressed, errors] = [0, 4];
     expect(statuses(await go())).toMatchObject({ incomplete: 'succeeded', fine: 'skipped', send: 'skipped' });

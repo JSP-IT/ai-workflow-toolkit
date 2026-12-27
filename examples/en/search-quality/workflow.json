@@ -90,6 +90,20 @@
         }
       },
       {
+        "id": "declined",
+        "type": "notify",
+        "name": "Tell about the rejection",
+        "position": {
+          "x": 1040,
+          "y": -94
+        },
+        "config": {
+          "role": "operator",
+          "title": "What got worse was not reported",
+          "message": "{{ steps.approve.comment }}"
+        }
+      },
+      {
         "id": "failed",
         "type": "flow.condition",
         "name": "Did some questions fail?",
@@ -154,6 +168,12 @@
         "source": "approve",
         "output": "approved",
         "target": "send"
+      },
+      {
+        "id": "approve:rejected-declined",
+        "source": "approve",
+        "output": "rejected",
+        "target": "declined"
       },
       {
         "id": "worse:false-failed",

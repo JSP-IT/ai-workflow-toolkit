@@ -168,6 +168,20 @@
         }
       },
       {
+        "id": "declined",
+        "type": "notify",
+        "name": "Ilmoita hylkäyksestä",
+        "position": {
+          "x": 1040,
+          "y": 270
+        },
+        "config": {
+          "role": "operator",
+          "title": "Tarjousta ei hyväksytty",
+          "message": "{{ steps.review.comment }}"
+        }
+      },
+      {
         "id": "result",
         "type": "flow.output",
         "name": "Tulos",
@@ -222,6 +236,12 @@
         "source": "review",
         "output": "approved",
         "target": "document"
+      },
+      {
+        "id": "review:rejected-declined",
+        "source": "review",
+        "output": "rejected",
+        "target": "declined"
       },
       {
         "id": "document:out-result",

@@ -127,6 +127,20 @@
         }
       },
       {
+        "id": "declined",
+        "type": "notify",
+        "name": "Tell about the rejection",
+        "position": {
+          "x": 1560,
+          "y": 192
+        },
+        "config": {
+          "role": "operator",
+          "title": "A task list was rejected",
+          "message": "{{ steps.review.comment }}"
+        }
+      },
+      {
         "id": "result",
         "type": "flow.output",
         "name": "Result",
@@ -190,6 +204,12 @@
         "source": "review",
         "output": "approved",
         "target": "document"
+      },
+      {
+        "id": "review:rejected-declined",
+        "source": "review",
+        "output": "rejected",
+        "target": "declined"
       },
       {
         "id": "document:out-result",

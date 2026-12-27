@@ -192,7 +192,7 @@ test('an exported workflow can be imported, and a wrong file is explained', asyn
   await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('no JSON') });
   await expect(page.getByRole('alert')).toBeVisible();
   await page.locator('input[type=file]').setInputFiles(path);
-  await expect(page.locator('.react-flow__node')).toHaveCount(7);
+  await expect(page.locator('.react-flow__node')).toHaveCount(8);
   await page.goto(`${app.url}/workflows`);
   await expect(page.getByRole('link', { name: /Quotation draft/ })).toHaveCount(2);
 });

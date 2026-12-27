@@ -126,6 +126,20 @@
         }
       },
       {
+        "id": "declined",
+        "type": "notify",
+        "name": "Ilmoita hylkäyksestä",
+        "position": {
+          "x": 1560,
+          "y": 270
+        },
+        "config": {
+          "role": "operator",
+          "title": "Vastausta asiakkaalle ei hyväksytty",
+          "message": "{{ steps.review.comment }}"
+        }
+      },
+      {
         "id": "result",
         "type": "flow.output",
         "name": "Tulos",
@@ -189,6 +203,12 @@
         "source": "review",
         "output": "approved",
         "target": "email"
+      },
+      {
+        "id": "review:rejected-declined",
+        "source": "review",
+        "output": "rejected",
+        "target": "declined"
       },
       {
         "id": "email:out-result",

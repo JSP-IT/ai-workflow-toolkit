@@ -41,7 +41,7 @@ export function Library({ onAdd }: { onAdd: (type: NodeType) => void }) {
                     }}
                   >
                     <NodeIcon type={n.type} />
-                    {text(n.label)}
+                    <span>{text(n.label)}</span>
                   </button>
                 </li>
               ))}

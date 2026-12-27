@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `compose.ollama.yaml` runs Ollama beside the application, so that the address `http://ollama:11434` works as it is.
+
 ### Changed
 
 - The messages about an address without HTTPS or in a private network name the host and the setting that allows it.

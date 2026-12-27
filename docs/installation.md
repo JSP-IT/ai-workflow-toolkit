@@ -59,7 +59,39 @@ workflows.example.com {
 
 ## A model of your own
 
-Ollama on the same computer:
+### Ollama in a container
+
+`compose.ollama.yaml` adds Ollama beside the application. It is optional, and its image is a download of about 3.5 GB.
+
+```bash
+docker compose -f compose.yaml -f compose.ollama.yaml up -d
+docker compose -f compose.yaml -f compose.ollama.yaml exec ollama ollama pull llama3.2
+```
+
+To leave the two `-f` out of every command, put `COMPOSE_FILE=compose.yaml:compose.ollama.yaml` in `.env` (on Windows
+with `;` between the files). Without either, `docker compose up -d` starts the application without the permission to use Ollama.
+
+1. In the application, choose **Connections**, **New connection**, *Ollama*, and give `http://ollama:11434` and the default
+   model `llama3.2`. The sample data has this connection already: edit it and set it **In use**.
+2. Choose **Try**: it lists the models that have been pulled. Then choose **Make the default**.
+
+The address is `http`, because Ollama has no HTTPS of its own. The file adds `ollama` to `OUTBOUND_PRIVATE_HOSTS`, keeps the
+hosts that `.env` has there, and publishes no port, so only the application reaches Ollama.
+
+| Model | Download | Good for |
+| --- | --- | --- |
+| `llama3.2:1b` | 1.3 GB | Trying out: short summaries and simple classification |
+| `llama3.2` | 2.0 GB | Summaries, classification, simple fields and drafts of short texts |
+| `nomic-embed-text` | 0.3 GB | Embeddings for knowledge search, not for writing |
+
+- A small model makes mistakes with numbers, long documents, tools of agents, and languages that it was
+  not made for, such as Finnish. Keep a check and a human approval after it, as the templates do.
+- A model needs more memory than its download. Ollama gets at most 4 GB: set `OLLAMA_MEMORY=8g` in `.env` for a larger one.
+- Without a graphics card an answer can take minutes. If a step ends at its time limit, make the limit longer in the settings
+  of the step. The file does not give a graphics card to the container.
+- What does not fit in the context of the model is left out without an error, so give it a few pages at a time.
+
+### Ollama on the same computer, without a container
 
 1. Set `OUTBOUND_PRIVATE_HOSTS=host.docker.internal` in `.env` and start again with `docker compose up -d`. On Linux
    Ollama has to listen on more than the loopback address: `OLLAMA_HOST=0.0.0.0`. Keep its port closed in the firewall.
@@ -86,5 +118,6 @@ cloud provider if you choose so. See [integrations.md](integrations.md).
 | `SAMPLE_DATA` | – | `en` or `fi`, only for an empty database |
 | `OUTBOUND_DISABLED` | `false` | `true`: no outbound connections at all |
 | `OUTBOUND_ALLOWED_HOSTS` | – | When set, only these hosts. `*.example.com` means the subdomains |
-| `OUTBOUND_PRIVATE_HOSTS` | – | Hosts that may have a private address and use plain HTTP |
+| `OUTBOUND_PRIVATE_HOSTS` | – | Hosts that may have a private address and use plain HTTP. Separate with commas |
+| `OLLAMA_MEMORY` | `4g` | The most memory for Ollama, only with `compose.ollama.yaml` |
 | `CLIENT_DIR` | – | The folder of the built client |

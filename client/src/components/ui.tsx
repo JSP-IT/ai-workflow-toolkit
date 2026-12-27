@@ -362,7 +362,11 @@ export function ValueView({ value, names, path = '', depth = 0 }: { value: unkno
   if (value === null || value === undefined || value === '') return <span className="muted">–</span>;
   if (typeof value === 'boolean') return <>{t(value ? 'common.yes' : 'common.no')}</>;
   if (typeof value === 'number') return <>{number(value, 4)}</>;
-  if (typeof value === 'string') return <span className="text-value">{names?.value?.(path, value) ?? value}</span>;
+  if (typeof value === 'string') {
+    // Only a value that is nothing but an address is a link, and the whole address stays visible.
+    if (/^https?:\/\/[^\s<>"]+$/.test(value) && URL.canParse(value)) return <a className="text-value" href={value} target="_blank" rel="noopener noreferrer">{value}</a>;
+    return <span className="text-value">{names?.value?.(path, value) ?? value}</span>;
+  }
   if (depth > 3) return <pre className="json">{JSON.stringify(value, null, 2)}</pre>;
   if (Array.isArray(value)) {
     if (value.length === 0) return <span className="muted">–</span>;

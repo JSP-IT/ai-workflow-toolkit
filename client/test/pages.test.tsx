@@ -354,6 +354,14 @@ describe('values and numbers', () => {
     expect(document.querySelector('img')).toBeNull();
   });
 
+  it('makes a link only of a value that is nothing but a web address', () => {
+    show(<ValueView value={{ a: 'https://quality.example.com/#/runs/1', b: 'See https://example.com', c: 'javascript:alert(1)', d: 'https://a b' }} />, 'en');
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://quality.example.com/#/runs/1');
+    expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
   it('gives round marks for the axis', () => {
     expect(ticks(0)).toEqual([0, 1]);
     expect(ticks(3)).toEqual([0, 1, 2, 3]);

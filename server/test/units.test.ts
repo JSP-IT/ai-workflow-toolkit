@@ -114,6 +114,8 @@ describe('reports and schemas', () => {
     const r = readSecurityReport({ findings: [{ name: 'Old library', riskLevel: 'HIGH' }, { title: 'Done', severity: 'critical', status: 'Resolved' }, { title: 'Odd', severity: '???' }, 'junk'] });
     expect(r.open.map((x) => [x.title, x.severity])).toEqual([['Old library', 'high'], ['Odd', 'info']]);
     expect(r).toMatchObject({ closed: 1, all: 3 });
+    const own = readSecurityReport({ format: 'security-audit-report', version: 1, assessment: { title: 'Yearly' }, risks: [{ number: 3, title: 'No tests', severity: 'high', status: 'inTreatment', category: 'Backup', owner: 'Aino', dueOn: '2027-01-08', remediation: 'Try it.' }, { number: 4, title: 'Known', severity: 'low', status: 'accepted' }] });
+    expect(own).toMatchObject({ format: 'security-audit-report', title: 'Yearly', closed: 1, open: [{ id: '#3', severity: 'high', status: 'inTreatment', owner: 'Aino', due: '2027-01-08', recommendation: 'Try it.' }] });
     expect(() => readSecurityReport('{}')).toThrow('no list of risks');
     expect(() => readSecurityReport('nope')).toThrow('not valid JSON');
   });

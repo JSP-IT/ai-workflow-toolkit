@@ -58,17 +58,38 @@ describe('AI providers', () => {
     expect(last().data_classification).toBe('confidential');
   });
 
-  it('follows the task contract ai-task/1 of a distributed framework (a mock of it)', async () => {
-    const connectionId = await connect('distributed-ai', { baseUrl: other.url, defaultModel: 'small' }, 'token');
+  it('sends work as jobs to a Distributed AI Framework (a mock of its documented API)', async () => {
+    const connectionId = await connect('distributed-ai', { baseUrl: other.url, defaultModel: 'small', dataClassification: 'confidential' }, 'token');
+    const id = '0198c0de-0000-7000-8000-000000000001';
+    const result = (r: object) => ({ jobId: id, status: 'succeeded', complete: true, items: [{ itemIndex: 0, status: 'succeeded', result: r, errorCode: '', errorMessage: '', model: 'small-q4' }] });
     let polls = 0;
-    answer = (r) => (r.method === 'POST' ? { id: 'task-1', status: 'queued' } : ++polls < 2 ? { id: 'task-1', status: 'running' } : { id: 'task-1', status: 'succeeded', result: { text: 'From a worker.', model: 'small', usage: { tokensIn: 5, tokensOut: 6 } } });
+    let work: object = { text: 'From a worker.' };
+    answer = (r) =>
+      r.path === '/api/v1/models' ? { items: [{ name: 'small' }] } : r.method === 'POST' ? { id } : r.path.endsWith('/results') ? result(work) : ++polls < 2 ? { status: 'running', summary: null } : { status: 'succeeded', summary: { inputTokens: 5, outputTokens: 6 } };
     other.received.length = 0;
-    expect(step(await run('ai.generate', { connectionId, prompt: 'x' }), 's')).toMatchObject({ output: { text: 'From a worker.' }, provider: 'distributed-ai', tokensIn: 5 });
-    expect(other.received.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /tasks', 'GET /tasks/task-1', 'GET /tasks/task-1']);
-    expect(JSON.parse(other.received[0]!.body)).toMatchObject({ contract: 'ai-task/1', kind: 'chat', workload: 'generate' });
-    expect(other.received[0]!.headers['idempotency-key']).toBe(JSON.parse(other.received[0]!.body).idempotencyKey);
-    answer = (r) => (r.method === 'POST' ? { id: 't', status: 'failed', error: { message: 'No worker has the model', retryable: false } } : {});
+    expect(step(await run('ai.generate', { connectionId, prompt: 'x' }), 's')).toMatchObject({ output: { text: 'From a worker.' }, provider: 'distributed-ai', model: 'small-q4', tokensIn: 5, tokensOut: 6 });
+    expect(other.received.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /api/v1/jobs', `GET /api/v1/jobs/${id}`, `GET /api/v1/jobs/${id}`, `GET /api/v1/jobs/${id}/results`]);
+    expect(JSON.parse(other.received[0]!.body)).toMatchObject({ workload: 'inference.batch', items: [{ input: { prompt: 'x' } }], requirements: { model: 'small' }, classification: 'confidential', discardInputs: true });
+    expect(other.received[0]!.headers).toMatchObject({ authorization: 'Bearer token', 'idempotency-key': expect.stringMatching(/.{8}/) });
+
+    other.received.length = 0;
+    work = { data: { label: 'B', confidence: 0.8 } };
+    expect(step(await run('ai.classify', { connectionId, text: 'x', labels: ['A', 'B'] }), 's').output).toMatchObject({ label: 'B' });
+    expect(JSON.parse(other.received[0]!.body)).toMatchObject({ workload: 'structured.generate', params: { schema: { type: 'object' } } });
+    work = { vectors: [[1, 0]], dimensions: 2 };
+    expect(step(await run('ai.embed', { connectionId, model: 'emb', texts: '["a"]' }), 's').output).toEqual({ vectors: [[1, 0]], dimensions: 2 });
+    expect((await o.admin('POST', `/connections/${connectionId}/test`)).body).toEqual({ ok: true, models: ['small'] });
+  });
+
+  it('tells why a job failed, and cancels a job that takes too long', async () => {
+    const connectionId = await connect('distributed-ai', { baseUrl: other.url, defaultModel: 'small' }, 'token');
+    const id = '0198c0de-0000-7000-8000-000000000002';
+    answer = (r) => (r.method === 'POST' ? { id } : r.path.endsWith('/results') ? { items: [{ status: 'failed', result: null, errorCode: 'no_model', errorMessage: 'No worker has the model' }] } : { status: 'failed', summary: null });
     expect((await run('ai.generate', { connectionId, prompt: 'x' })).error).toMatchObject({ code: 'provider_failed', message: 'No worker has the model' });
+    other.received.length = 0;
+    answer = (r) => (r.method === 'POST' ? { id } : { status: 'running' });
+    expect((await run('ai.generate', { connectionId, prompt: 'x' }, { maxAttempts: 1, timeoutSeconds: 1 })).error.code).toBe('timeout');
+    expect(other.received.at(-1)).toMatchObject({ method: 'POST', path: `/api/v1/jobs/${id}/cancel` });
   });
 
   it('asks an external RAG system in the contract rag-evaluation/1, and answers in it too', async () => {

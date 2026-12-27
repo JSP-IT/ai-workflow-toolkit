@@ -3,7 +3,6 @@ import { INPUT_TYPES, type Definition, type InputField, type NodeSettings, type 
 import { ExpressionError, expressionsIn, parseTemplate, references } from './expression.ts';
 
 export type IssueCode =
-  | 'format'
   | 'too_large'
   | 'node_id'
   | 'duplicate_id'

@@ -33,7 +33,7 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     quotation: (run) => expect(step(run, 'price').output).toEqual({ hours: 40, net: 3000, vat: 765, total: 3765 }),
     security: (run) => {
       expect(step(run, 'risks').output).toMatchObject({ closed: 1, counts: { critical: 1, high: 1, medium: 1, low: 0, info: 0 } });
-      expect(step(run, 'risks').output.open.map((r: { id: string }) => r.id)).toEqual(['R-2', 'R-1', 'R-3']);
+      expect(step(run, 'risks').output.open.map((r: { id: string }) => r.id)).toEqual(['#2', '#1', '#3']);
     },
   };
 

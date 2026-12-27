@@ -13,6 +13,7 @@ import type { SecretBox } from '../secrets.ts';
 /** What an administrator sets for a connection. Credentials are not here: they go to their own encrypted column. */
 const url = z.string().trim().url().max(500);
 const price = z.number().min(0).max(100_000).optional();
+const classification = z.enum(['public', 'internal', 'confidential', 'restricted']).optional();
 const ai = {
   defaultModel: z.string().trim().max(200).default(''),
   embeddingModel: z.string().trim().max(200).default(''),
@@ -26,8 +27,8 @@ export const CONNECTION_CONFIG = {
   mock: z.strictObject({ delayMs: z.number().int().min(0).max(10_000).default(0) }),
   ollama: z.strictObject({ baseUrl: url, ...ai }),
   openai: z.strictObject({ baseUrl: url, ...ai }),
-  confidentialpath: z.strictObject({ baseUrl: url, dataClassification: z.enum(['public', 'internal', 'confidential', 'restricted']).optional(), ...ai }),
-  'distributed-ai': z.strictObject({ baseUrl: url, ...ai }),
+  confidentialpath: z.strictObject({ baseUrl: url, dataClassification: classification, ...ai }),
+  'distributed-ai': z.strictObject({ baseUrl: url, dataClassification: classification, ...ai }),
   http: z.strictObject({
     baseUrl: url,
     allowedMethods: z.array(z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])).min(1).default(['GET']),
@@ -96,7 +97,7 @@ export function aiConnection(row: ConnectionRow, outbound: Outbound, box: Secret
     if (row.kind === 'mock') return mockProvider(c.delayMs);
     const baseUrl = c.baseUrl ?? '';
     if (row.kind === 'ollama') return ollamaProvider(outbound, baseUrl);
-    if (row.kind === 'distributed-ai') return distributedProvider(outbound, baseUrl, secret());
+    if (row.kind === 'distributed-ai') return distributedProvider(outbound, { baseUrl, token: secret(), classification: c.dataClassification });
     return openAiProvider(outbound, { baseUrl, apiKey: secret(), ...(row.kind === 'confidentialpath' ? { dataClassification: c.dataClassification } : {}) });
   };
   return {

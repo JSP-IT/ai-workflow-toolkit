@@ -20,7 +20,7 @@ export interface ToolSpec {
   parameters: Record<string, unknown>;
 }
 
-/** The same job in a form that needs no language model. Only the mock provider and the distributed framework read it. */
+/** The same job in a form that needs no language model. Only the mock provider reads it. */
 export type Task =
   | { kind: 'generate'; prompt: string }
   | { kind: 'summarize'; text: string; sentences: number; language: string }

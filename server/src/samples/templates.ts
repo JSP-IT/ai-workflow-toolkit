@@ -261,16 +261,21 @@ const quotation = (l: Locale): Template => {
 
 const security = (l: Locale): Template => {
   const t = (en: string, f: string) => (l === 'fi' ? f : en);
-  const risk = (id: string, title: string, severity: string, status: string, category: string, recommendation: string, due: string | null) => ({ id, title, severity, status, category, recommendation, owner: '', due });
+  const risk = (number: number, title: string, severity: string, status: string, category: string, remediation: string, dueOn: string | null) => ({ number, title, description: '', category, severity, status, owner: null, dueOn, remediation, actions: [] });
   const report = {
-    format: 'security-assessment/1',
-    title: t('Security assessment, example company', 'Tietoturvakatselmus, esimerkkiyritys'),
-    date: '2026-12-10',
+    // The parts of the JSON report of Security Audit Toolkit that this workflow uses.
+    format: 'security-audit-report',
+    version: 1,
+    kind: 'technical',
+    language: l,
+    organization: t('Example Company Ltd', 'Esimerkkiyritys Oy'),
+    generatedAt: '2026-12-10T09:00:00Z',
+    assessment: { title: t('Security assessment, example company', 'Tietoturvakatselmus, esimerkkiyritys') },
     risks: [
-      risk('R-1', t('Administrators sign in without a second factor', 'Ylläpitäjät kirjautuvat ilman toista tunnistetta'), 'high', 'open', t('Identity and access', 'Käyttäjät ja oikeudet'), t('Turn on multi-factor authentication for all administrators.', 'Ota monivaiheinen tunnistautuminen käyttöön kaikille ylläpitäjille.'), '2027-01-15'),
-      risk('R-2', t('Restoring a backup has never been tried', 'Varmuuskopion palautusta ei ole koskaan kokeiltu'), 'critical', 'open', t('Backup', 'Varmuuskopiointi'), t('Restore one backup to a test server and write down the result.', 'Palauta yksi varmuuskopio testipalvelimelle ja kirjaa tulos.'), '2027-01-08'),
-      risk('R-3', t('Two laptops miss the latest updates', 'Kahdesta kannettavasta puuttuvat uusimmat päivitykset'), 'medium', 'open', t('Updates', 'Päivitykset'), t('Install the updates and turn on automatic updates.', 'Asenna päivitykset ja ota automaattiset päivitykset käyttöön.'), '2027-01-31'),
-      risk('R-4', t('An old account of a former employee', 'Entisen työntekijän vanha tunnus'), 'high', 'closed', t('Identity and access', 'Käyttäjät ja oikeudet'), t('Remove the account.', 'Poista tunnus.'), null),
+      risk(1, t('Administrators sign in without a second factor', 'Ylläpitäjät kirjautuvat ilman toista tunnistetta'), 'high', 'open', t('Identity and access', 'Käyttäjät ja oikeudet'), t('Turn on multi-factor authentication for all administrators.', 'Ota monivaiheinen tunnistautuminen käyttöön kaikille ylläpitäjille.'), '2027-01-15'),
+      risk(2, t('Restoring a backup has never been tried', 'Varmuuskopion palautusta ei ole koskaan kokeiltu'), 'critical', 'open', t('Backup', 'Varmuuskopiointi'), t('Restore one backup to a test server and write down the result.', 'Palauta yksi varmuuskopio testipalvelimelle ja kirjaa tulos.'), '2027-01-08'),
+      risk(3, t('Two laptops miss the latest updates', 'Kahdesta kannettavasta puuttuvat uusimmat päivitykset'), 'medium', 'open', t('Updates', 'Päivitykset'), t('Install the updates and turn on automatic updates.', 'Asenna päivitykset ja ota automaattiset päivitykset käyttöön.'), '2027-01-31'),
+      risk(4, t('An old account of a former employee', 'Entisen työntekijän vanha tunnus'), 'high', 'closed', t('Identity and access', 'Käyttäjät ja oikeudet'), t('Remove the account.', 'Poista tunnus.'), null),
     ],
   };
   return {

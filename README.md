@@ -85,13 +85,14 @@ demonstration data. See [Integrations](docs/integrations.md) for what each one d
   step that matters.
 - Hiding sensitive values in the views works by field names and recognisable forms. It does not find everything.
 - Emails are prepared as files (`.eml`) and not sent.
-- Not yet there: single sign-on, a second factor, OCR of scanned documents, and MCP servers over stdio.
+- Not yet there: a second factor of its own (single sign-on can have one), OCR of scanned documents, and MCP servers over stdio.
 
 ## Documentation
 
 | | |
 | --- | --- |
 | [Installation](docs/installation.md) | Compose, HTTPS, a model of your own and all settings |
+| [Single sign-on](docs/single-sign-on.md) | Keycloak or another OpenID Connect service, step by step |
 | [Administration](docs/administration.md) | Roles, connections, tools, backups, updates and problems |
 | [Components](docs/components.md) and [workflow format](docs/workflow-format.md) | Every step, the expressions and the JSON files |
 | [API](docs/api.md) | Starting workflows from programs, and the [OpenAPI document](api/openapi.json) |

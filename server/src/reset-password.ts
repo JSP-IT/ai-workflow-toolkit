@@ -1,15 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { hashPassword } from './auth/password.ts';
+import { withFiles } from './config.ts';
 import { connect, one } from './db/database.ts';
 
 // Gives a person a new random password when nobody else can help them: node server/src/reset-password.ts <email>
+// This is also the way in when the sign-in service is lost: see docs/single-sign-on.md.
 // It works only for someone who can already run commands where the application runs, with its DATABASE_URL.
 const email = process.argv[2]?.trim() ?? '';
-if (!email || !process.env.DATABASE_URL) {
+const url = withFiles({ DATABASE_URL: process.env.DATABASE_URL, DATABASE_URL_FILE: process.env.DATABASE_URL_FILE }).DATABASE_URL;
+if (!email || !url) {
   process.stderr.write('Usage: node server/src/reset-password.ts <email>, with DATABASE_URL set\n');
   process.exit(2);
 }
-const db = connect({ url: process.env.DATABASE_URL, maxConnections: 1, onError: () => undefined });
+const db = connect({ url, maxConnections: 1, onError: () => undefined });
 const password = randomBytes(12).toString('base64url');
 const hash = await hashPassword(password);
 const found = await db.transaction(async (tx) => {

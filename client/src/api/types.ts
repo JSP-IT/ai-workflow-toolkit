@@ -6,9 +6,10 @@ export interface OrgSettings {
   eventTypes?: string[];
 }
 export interface Me {
-  user: { id: string; name: string; email: string; locale: Locale; platformAdmin: boolean; onboarding: Record<string, unknown> };
+  user: { id: string; name: string; email: string; locale: Locale; platformAdmin: boolean; onboarding: Record<string, unknown>; /** The name comes from single sign-on. */ sso: boolean; /** Has a password that can be changed here. */ password: boolean };
   organization: { id: string; name: string; role: Role; settings: OrgSettings } | null;
   organizations: { id: string; name: string; role: Role }[];
+  localLogin: boolean;
 }
 export type RunStatus = 'running' | 'waiting' | 'paused' | 'succeeded' | 'failed' | 'cancelled';
 export type StepStatus = 'pending' | 'ready' | 'running' | 'retrying' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled';

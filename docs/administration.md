@@ -20,6 +20,9 @@ rest of the address and the values of extra headers are shown as `•••`, be
 An approval can ask for a higher role than operator. The person who made the installation is also a **platform
 administrator** and can make new organisations. That gives no way into an organisation of others.
 
+With [single sign-on](single-sign-on.md) the sign-in service decides the roles. A role that is changed here lasts until the
+person signs in the next time.
+
 **API keys** belong to an organisation and have a role below administrator and an end date. A key is shown once. A key
 cannot decide on an approval: that takes a person.
 

@@ -11,6 +11,10 @@ Security fixes go to the latest release.
 - **Authentication:** passwords are hashed with scrypt and have at least 10 characters. Ten failed sign-ins for an
   account or from an address stop new attempts for 15 minutes. The first administrator needs a code from the server's
   log or from the setting `SETUP_CODE`. Sessions, API keys and trigger tokens are random.
+- **Single sign-on:** authorization code with PKCE, `state` and `nonce`. The signature, issuer, audience and time of the ID
+  token are checked by maintained libraries (openid-client and jose). An account is linked only by an address that the
+  service has verified, and then its earlier password and sessions end. A sign-out from the service is accepted only with
+  its signed logout token. ID tokens are stored encrypted and never logged.
 - **Sessions:** an `HttpOnly`, `SameSite` cookie, `Secure` with `COOKIE_SECURE=true`. The database holds only the hash
   of the session. The account and the role are read again on every request, and a changed password ends the person's
   other sessions. A request that changes something also needs a header that other sites cannot send.
@@ -41,7 +45,8 @@ Security fixes go to the latest release.
 - Hiding sensitive values in the views of a run is based on field names and recognisable forms. It lowers the risk but
   does not find everything.
 - Instructions hidden in a document can still mislead a model. Keep an approval before every step that matters.
-- There is no single sign-on or second factor yet: put the application behind a gateway that has them if you need them.
+- Passwords of this application have no second factor. Use [single sign-on](docs/single-sign-on.md) with a service that asks for
+  one, and `AUTH_LOCAL_LOGIN=false`.
 - The counter of failed sign-ins is in memory and starts again with the server.
 
 ## Operating it

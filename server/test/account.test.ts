@@ -12,7 +12,7 @@ describe('accounts', () => {
   it('makes the first administrator with the code from the log, and only once', async () => {
     const w = await world();
     const code = w.app.context.setupCode;
-    expect((await w.anonymous('GET', '/auth/status')).body).toEqual({ setupRequired: true });
+    expect((await w.anonymous('GET', '/auth/status')).body).toMatchObject({ setupRequired: true, sso: null });
     expect((await w.anonymous('POST', '/auth/setup', { ...setup, code: 'guess' })).status).toBe(403);
     expect((await w.anonymous('POST', '/auth/setup', { ...setup, code, password: 'short' })).status).toBe(400);
     const done = await w.anonymous('POST', '/auth/setup', { ...setup, code });

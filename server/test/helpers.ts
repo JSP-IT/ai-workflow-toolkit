@@ -89,7 +89,7 @@ export async function world(env: Record<string, string> = {}): Promise<World> {
     async (method, path, body, extra = {}) => {
       const res = await app.inject({
         method: method as 'GET',
-        url: path.startsWith('/hooks/') || path.startsWith('/api/') ? path : `/api/v1${path}`,
+        url: path.startsWith('/hooks/') || path.startsWith('/api/') || path.startsWith('/auth/oidc/') ? path : `/api/v1${path}`,
         headers: { 'x-requested-with': 'ai-workflow-toolkit', ...headers, ...extra },
         ...(body === undefined ? {} : { payload: body as object }),
       });

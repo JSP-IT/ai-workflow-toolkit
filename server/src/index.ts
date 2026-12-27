@@ -1,4 +1,5 @@
 import { buildApp } from './app.ts';
+import { ssoOrganization } from './auth/link.ts';
 import { loadConfig } from './config.ts';
 import { connect, migrate, one } from './db/database.ts';
 import { Worker } from './engine/worker.ts';
@@ -27,6 +28,8 @@ for (let attempt = 1; ; attempt++) {
 const app = await buildApp({ config, db, logTo: { write: out } });
 const { engine, setupCode } = app.context;
 if (config.sampleData) await addSampleData(app.context, config.sampleData);
+// Fails now, and not at somebody's first sign-in, when the settings do not tell the organisation.
+if (config.oidc && config.mode !== 'worker') await ssoOrganization(db, config.oidc);
 
 const timers: NodeJS.Timeout[] = [];
 let worker: Worker | null = null;
@@ -52,7 +55,7 @@ if (config.mode !== 'api') {
 
 await app.listen({ host: config.host, port: config.port });
 app.log.info({ version: VERSION, mode: config.mode }, 'AI Workflow Toolkit is running');
-if (config.mode !== 'worker' && !(await one(db, 'SELECT 1 FROM users LIMIT 1'))) {
+if (config.mode !== 'worker' && config.localLogin && !(await one(db, 'SELECT 1 FROM users LIMIT 1'))) {
   out(config.setupCode ? '\nThe first administrator is made in the browser with the code of the setting SETUP_CODE.\n\n' : `\nThe first administrator is made in the browser with this setup code: ${setupCode}\n\n`);
 }
 

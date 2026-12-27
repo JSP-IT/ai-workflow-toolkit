@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 8531,
-    proxy: { '/api': 'http://127.0.0.1:8530', '/hooks': 'http://127.0.0.1:8530' },
+    proxy: { '/api': 'http://127.0.0.1:8530', '/hooks': 'http://127.0.0.1:8530', '/auth': 'http://127.0.0.1:8530' },
   },
   build: {
     outDir: 'dist',

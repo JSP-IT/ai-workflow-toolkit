@@ -96,8 +96,8 @@
         "tags": [
           "Account"
         ],
-        "summary": "Whether the first administrator has to be made",
-        "description": "Open to all.",
+        "summary": "How people sign in here, and whether the first administrator has to be made",
+        "description": "For the sign-in page. `sso` is null without single sign-on. With `auto` the page goes to the sign-in service by itself; that is said at most once a minute, and not after signing out. Open to all.",
         "responses": {
           "200": {
             "description": "Success",
@@ -108,10 +108,42 @@
                   "properties": {
                     "setupRequired": {
                       "type": "boolean"
+                    },
+                    "localLogin": {
+                      "type": "boolean"
+                    },
+                    "sso": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "providerName": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "providerName"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "auto": {
+                      "type": "boolean"
+                    },
+                    "signedOut": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "setupRequired"
+                    "setupRequired",
+                    "localLogin",
+                    "sso",
+                    "auto",
+                    "signedOut"
                   ],
                   "additionalProperties": false
                 }
@@ -284,7 +316,7 @@
           "Account"
         ],
         "summary": "Sign out",
-        "description": "For anyone who is signed in. Not for API keys.",
+        "description": "When the session came from single sign-on, `url` is where the browser goes next to end the session of the sign-in service too. For anyone who is signed in. Not for API keys.",
         "responses": {
           "200": {
             "description": "Success",
@@ -296,10 +328,17 @@
                     "ok": {
                       "type": "boolean",
                       "const": true
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
-                    "ok"
+                    "ok",
+                    "url"
                   ],
                   "additionalProperties": false
                 }
@@ -369,6 +408,12 @@
                             "type": "string"
                           },
                           "additionalProperties": {}
+                        },
+                        "sso": {
+                          "type": "boolean"
+                        },
+                        "password": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -377,7 +422,9 @@
                         "email",
                         "locale",
                         "platformAdmin",
-                        "onboarding"
+                        "onboarding",
+                        "sso",
+                        "password"
                       ],
                       "additionalProperties": false
                     },
@@ -477,12 +524,16 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "localLogin": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "user",
                     "organization",
-                    "organizations"
+                    "organizations",
+                    "localLogin"
                   ],
                   "additionalProperties": false
                 }
@@ -597,6 +648,12 @@
                             "type": "string"
                           },
                           "additionalProperties": {}
+                        },
+                        "sso": {
+                          "type": "boolean"
+                        },
+                        "password": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -605,7 +662,9 @@
                         "email",
                         "locale",
                         "platformAdmin",
-                        "onboarding"
+                        "onboarding",
+                        "sso",
+                        "password"
                       ],
                       "additionalProperties": false
                     },
@@ -705,12 +764,16 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "localLogin": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "user",
                     "organization",
-                    "organizations"
+                    "organizations",
+                    "localLogin"
                   ],
                   "additionalProperties": false
                 }
@@ -917,7 +980,7 @@
           "Organisations"
         ],
         "summary": "Make an organisation, with yourself as its administrator",
-        "description": "For platform administrators. Not for API keys.",
+        "description": "With single sign-on, the setting OIDC_ORGANIZATION must first tell which organisation it is for. For platform administrators. Not for API keys.",
         "requestBody": {
           "required": true,
           "description": "What the server checks and uses",
@@ -1065,7 +1128,7 @@
           "People"
         ],
         "summary": "People of the organisation",
-        "description": "For auditors and administrators.",
+        "description": "The name and the role of a person who is `managed` come from the sign-in service at every sign-in. For auditors and administrators.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1098,6 +1161,9 @@
                       },
                       "disabled": {
                         "type": "boolean"
+                      },
+                      "managed": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -1105,7 +1171,8 @@
                       "name",
                       "email",
                       "role",
-                      "disabled"
+                      "disabled",
+                      "managed"
                     ],
                     "additionalProperties": false
                   }

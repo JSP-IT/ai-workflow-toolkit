@@ -61,6 +61,11 @@ workflows.example.com {
 
 `TRUST_PROXY=true` believes the address in `X-Forwarded-For` of the nearest proxy. Do not set it without a proxy.
 
+## Single sign-on
+
+People can sign in with the accounts of Keycloak or another OpenID Connect service. See [Single sign-on](single-sign-on.md) for
+the settings on both sides.
+
 ## A model of your own
 
 ### Ollama in a container
@@ -112,6 +117,7 @@ cloud provider if you choose so. See [integrations.md](integrations.md).
 | `DATABASE_URL` | – | Set by Compose |
 | `SECRET_KEY` | – | 32 bytes in base64. Encrypts the credentials |
 | `SETUP_CODE` | – | The code of the first administrator, 16–100 characters. Without it the server writes a code to its log |
+| `DATABASE_URL_FILE`, `SECRET_KEY_FILE`, `SETUP_CODE_FILE` | – | The path of a file that has the value, instead of the variable without `_FILE` |
 | `HOST`, `PORT` | `127.0.0.1`, `8530` | With Compose, `PORT` is the port on this computer |
 | `MODE` | `all` | `api` without background work, `worker` with nothing else but `/api/health` |
 | `WORKER_CONCURRENCY` | `4` | Steps at the same time in one process |
@@ -121,7 +127,8 @@ cloud provider if you choose so. See [integrations.md](integrations.md).
 | `MAX_UPLOAD_MB` | `20` | Largest file |
 | `RETENTION_DAYS` | `90` | Unless the organisation has its own setting |
 | `SAMPLE_DATA` | – | `en` or `fi`, only for an empty database |
-| `OUTBOUND_DISABLED` | `false` | `true`: no outbound connections at all |
+| `PUBLIC_URL`, `OIDC_…`, `AUTH_LOCAL_LOGIN` | – | [Single sign-on](single-sign-on.md) |
+| `OUTBOUND_DISABLED` | `false` | `true`: no outbound connections at all, except to the sign-in service of single sign-on |
 | `OUTBOUND_ALLOWED_HOSTS` | – | When set, only these hosts. `*.example.com` means the subdomains |
 | `OUTBOUND_PRIVATE_HOSTS` | – | Hosts that may have a private address and use plain HTTP. Separate with commas |
 | `OLLAMA_MEMORY` | `4g` | The most memory for Ollama, only with `compose.ollama.yaml` |

@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api/client.ts';
-import { useAuth } from '../auth.tsx';
+import { ssoAddress, useAuth } from '../auth.tsx';
 import { LanguageSwitch, Logo } from '../components/Layout.tsx';
 import { ErrorNotice, Field, Notice, useAction } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
@@ -29,9 +29,22 @@ function useForm<T extends Record<string, string>>(start: T) {
   return { values, bind: (k: keyof T & string) => ({ name: k, value: values[k], onChange: (e: { target: { value: string } }) => setValues({ ...values, [k]: e.target.value }) }) };
 }
 
+function SsoButton() {
+  const { t, locale } = useI18n();
+  const { ways } = useAuth();
+  if (!ways?.sso) return null;
+  const name = ways.sso.providerName;
+  return (
+    <>
+      <a className="btn btn--primary btn--wide" href={ssoAddress(locale)}>{name ? t('auth.ssoNamed', { name }) : t('auth.sso')}</a>
+      {ways.localLogin && <p className="muted">{t('auth.orPassword')}</p>}
+    </>
+  );
+}
+
 export function SignIn() {
   const { t } = useI18n();
-  const { expired, refresh } = useAuth();
+  const { expired, refresh, ways } = useAuth();
   const { values, bind } = useForm({ email: '', password: '' });
   const { busy, error, run } = useAction();
   const submit = (e: FormEvent) => {
@@ -43,15 +56,16 @@ export function SignIn() {
   };
   return (
     <Frame title={t('auth.signIn')}>
-      {expired && <Notice kind="warning">{t('auth.expired')}</Notice>}
-      <form onSubmit={submit}>
+      {ways?.signedOut ? <Notice kind="info">{t('auth.signedOut')}</Notice> : expired && <Notice kind="warning">{t('auth.expired')}</Notice>}
+      <SsoButton />
+      {ways?.localLogin !== false && <form onSubmit={submit}>
         <Field label={t('auth.email')}>{(p) => <input {...p} {...bind('email')} type="email" autoComplete="username" required />}</Field>
         <Field label={t('auth.password')}>{(p) => <input {...p} {...bind('password')} type="password" autoComplete="current-password" required />}</Field>
         <ErrorNotice error={error} />
-        <button className="btn btn--primary btn--wide" disabled={busy}>
+        <button className={`btn btn--wide ${ways?.sso ? '' : 'btn--primary'}`} disabled={busy}>
           {t('auth.signIn')}
         </button>
-      </form>
+      </form>}
     </Frame>
   );
 }
@@ -70,6 +84,7 @@ export function Setup() {
   };
   return (
     <Frame title={t('auth.setup')}>
+      <SsoButton />
       <p>{t('auth.setupText')}</p>
       <form onSubmit={submit}>
         <Field label={t('auth.code')}>{(p) => <input {...p} {...bind('code')} className="mono" autoComplete="off" required />}</Field>

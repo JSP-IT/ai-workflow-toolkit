@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 import { AuthProvider } from '../src/auth.tsx';
+import { browser } from '../src/browser.ts';
 import { ticks } from '../src/components/charts.tsx';
 import { RunDialog } from '../src/components/RunForm.tsx';
 import { ValueView } from '../src/components/ui.tsx';
@@ -30,17 +31,19 @@ function server(routes: Record<string, unknown>) {
   return calls;
 }
 const me = (role: Role = 'admin', locale = 'en') => ({
-  user: { id: 'u1', email: 'aino@example.com', name: 'Aino Admin', locale, platformAdmin: false, onboarding: { done: true } },
+  user: { id: 'u1', email: 'aino@example.com', name: 'Aino Admin', locale, platformAdmin: false, onboarding: { done: true }, sso: false, password: true },
   organization: { id: 'o1', name: 'Example', role, settings: {} },
   organizations: [{ id: 'o1', name: 'Example', role }],
   unread: 0,
   pendingApprovals: 0,
+  localLogin: true,
 });
+const ways = (more: object = {}) => ({ setupRequired: false, localLogin: true, sso: null, auto: false, signedOut: false, ...more });
 const show = (node: ReactNode, locale: 'en' | 'fi' = 'en') => render(<I18nProvider locale={locale}><ThemeProvider><AuthProvider>{node}</AuthProvider></ThemeProvider></I18nProvider>);
 
 describe('signing in', () => {
   it('sends the form with the header against forged requests and tells of a wrong password in the language of the page', async () => {
-    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': [401, { error: 'unauthenticated' }], 'POST /auth/login': [401, { error: 'sign_in', message: 'The email address or the password is not right' }] });
+    const calls = server({ 'GET /auth/status': ways(), 'GET /me': [401, { error: 'unauthenticated' }], 'POST /auth/login': [401, { error: 'sign_in', message: 'The email address or the password is not right' }] });
     show(<App />, 'fi');
     await userEvent.type(await screen.findByLabelText(/Sähköposti/), 'aino@example.com');
     await userEvent.type(screen.getByLabelText('Salasana'), 'wrong');
@@ -54,12 +57,59 @@ describe('signing in', () => {
   });
 
   it('asks for the setup code on a new installation', async () => {
-    const calls = server({ 'GET /auth/status': { setupRequired: true }, 'POST /auth/setup': [403, { error: 'setup_code', message: 'The setup code is not right' }] });
+    const calls = server({ 'GET /auth/status': ways({ setupRequired: true }), 'GET /me': [401, { error: 'unauthenticated' }], 'POST /auth/setup': [403, { error: 'setup_code', message: 'The setup code is not right' }] });
     show(<App />);
     for (const [label, value] of [['Setup code', 'abc'], ['Name of the organisation', 'Example'], ['Your name', 'Aino'], ['Email', 'aino@example.com'], ['Password', 'long-password']] as const) await userEvent.type(await screen.findByLabelText(new RegExp(label, 'i')), value);
     await userEvent.click(screen.getByRole('button', { name: /create/i }));
     await screen.findByRole('alert');
     expect(calls.at(-1)!.body).toMatchObject({ code: 'abc', organization: 'Example', locale: 'en' });
+  });
+
+  const signInPage = (answer: object | (() => object), locale: 'en' | 'fi' = 'en') => {
+    const go = vi.spyOn(browser, 'go').mockReturnValue();
+    const calls = server({ 'GET /auth/status': answer, 'GET /me': [401, { error: 'unauthenticated' }] });
+    show(<App />, locale);
+    return { go, calls };
+  };
+
+  it('offers single sign-on beside the password, by the name that the service has', async () => {
+    window.history.replaceState(null, '', '/runs?status=failed');
+    const { go } = signInPage(ways({ sso: { providerName: 'Firm account' } }));
+    expect((await screen.findByRole('link', { name: 'Sign in: Firm account' })).getAttribute('href')).toBe('/auth/oidc/login?next=%2Fruns%3Fstatus%3Dfailed&ui_locales=en');
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('has only single sign-on when there are no passwords, and says that the person has signed out', async () => {
+    signInPage(ways({ sso: { providerName: '' }, localLogin: false, signedOut: true }), 'fi');
+    expect(await screen.findByRole('link', { name: 'Kirjaudu kertakirjautumisella' })).toBeInTheDocument();
+    expect(screen.getByText('Olet kirjautunut ulos.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Salasana')).toBeNull();
+  });
+
+  it('goes straight to the service when the server says so, and asks for that only once', async () => {
+    const { go, calls } = signInPage(ways({ sso: { providerName: '' }, localLogin: false, auto: true }), 'fi');
+    await waitFor(() => expect(go).toHaveBeenCalledWith('/auth/oidc/login?next=%2Fruns%3Fstatus%3Dfailed&ui_locales=fi'));
+    expect(calls.filter((c) => c.path === '/auth/status')).toHaveLength(1);
+    expect(screen.queryByRole('link')).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('goes on to the service when signing out, but not from a session that began with a password', async () => {
+    const go = vi.spyOn(browser, 'go').mockReturnValue();
+    let url: string | null = 'https://auth.example.com/logout?x=1';
+    let inside = true;
+    server({ 'GET /auth/status': ways(), 'GET /me': () => (inside ? { ...me(), organization: null } : [401, { error: 'unauthenticated' }]), 'POST /auth/logout': () => { inside = false; return { ok: true, url }; } });
+    show(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(go).toHaveBeenCalledExactlyOnceWith(url));
+    cleanup();
+    [url, inside] = [null, true];
+    show(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    expect(screen.queryByText(/session has ended/)).toBeNull();
+    expect(go).toHaveBeenCalledTimes(1);
   });
 
   it('says that the server cannot be reached', async () => {
@@ -75,7 +125,7 @@ describe('approvals', () => {
     mayDecide: true, workflow: 'Invoices', step: 'Approve', createdAt: '2026-12-01T10:00:00Z', dueAt: null, decidedAt: null, decidedBy: null, comment: '',
   };
   const open = (a: object, routes: Record<string, unknown> = {}, locale: 'en' | 'fi' = 'en') => {
-    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me('admin', locale), 'GET /approvals': { items: [a], next: null }, 'GET /approvals/a1': a, 'POST /approvals/a1/decide': {}, ...routes });
+    const calls = server({ 'GET /auth/status': ways(), 'GET /me': me('admin', locale), 'GET /approvals': { items: [a], next: null }, 'GET /approvals/a1': a, 'POST /approvals/a1/decide': {}, ...routes });
     show(<MemoryRouter initialEntries={['/approvals/a1']}><Routes><Route path="/approvals/:id?" element={<Approvals />} /></Routes></MemoryRouter>, locale);
     return calls;
   };
@@ -150,7 +200,7 @@ describe('starting a run', () => {
 
   it('sends the values and the dry run, and shows which input is wrong', async () => {
     let answers = 0;
-    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /templates': [], 'POST /workflows/w1/runs': () => (++answers === 1 ? [400, { error: 'input', message: 'The inputs are not valid', details: [{ field: 'amount', problem: 'type' }] }] : { id: 'r9' }) });
+    const calls = server({ 'GET /auth/status': ways(), 'GET /me': me(), 'GET /templates': [], 'POST /workflows/w1/runs': () => (++answers === 1 ? [400, { error: 'input', message: 'The inputs are not valid', details: [{ field: 'amount', problem: 'type' }] }] : { id: 'r9' }) });
     const started = vi.fn();
     show(<MemoryRouter><RunDialog workflow={{ id: 'w1', name: 'Test', definition }} onStarted={started} onClose={() => undefined} /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText('Amount'), 'x');
@@ -175,7 +225,7 @@ describe('connections', () => {
     ['en', 'Try: Ollama', 'blocked_address', /If ollama is your own, add it to the setting OUTBOUND_PRIVATE_HOSTS/],
     ['fi', 'Kokeile: Ollama', 'blocked_address', /Jos ollama on omasi, lisää se palvelimen asetukseen OUTBOUND_PRIVATE_HOSTS/],
   ] as const)('tells which host to allow, and where (%s, %s, %s)', async (locale, button, code, text) => {
-    server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me('admin', locale), 'GET /connections': [ollama], 'POST /connections/c1/test': { ok: false, code, message: 'x', details: { host: 'ollama' } } });
+    server({ 'GET /auth/status': ways(), 'GET /me': me('admin', locale), 'GET /connections': [ollama], 'POST /connections/c1/test': { ok: false, code, message: 'x', details: { host: 'ollama' } } });
     window.history.pushState(null, '', '/connections');
     show(<App />, locale);
     await userEvent.click(await screen.findByRole('button', { name: button }));
@@ -184,7 +234,7 @@ describe('connections', () => {
 
   it('gives the same help when an address cannot be saved, and without the name of the host', async () => {
     let details: object | undefined = { host: 'nas' };
-    server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /connections': [ollama], 'POST /connections/c1/test': () => [400, { error: 'https_required', message: 'x', details }] });
+    server({ 'GET /auth/status': ways(), 'GET /me': me(), 'GET /connections': [ollama], 'POST /connections/c1/test': () => [400, { error: 'https_required', message: 'x', details }] });
     window.history.pushState(null, '', '/connections');
     show(<App />);
     const button = await screen.findByRole('button', { name: 'Try: Ollama' });
@@ -200,7 +250,7 @@ describe('an auditor', () => {
   afterEach(() => window.history.pushState(null, '', '/'));
   const person = { id: 'u2', name: 'Oona', email: 'oona@example.com', role: 'operator', disabled: false };
   const routes = {
-    'GET /auth/status': { setupRequired: false }, 'GET /me': me('auditor'), 'GET /members': [person], 'GET /audit': { total: 1, items: [{ id: 1, actor: 'Aino', action: 'sign_in', target: '', at: '2026-12-27T10:00:00Z' }] },
+    'GET /auth/status': ways(), 'GET /me': me('auditor'), 'GET /members': [person], 'GET /audit': { total: 1, items: [{ id: 1, actor: 'Aino', action: 'sign_in', target: '', at: '2026-12-27T10:00:00Z' }] },
     'GET /api-keys': [{ id: 'k1', name: 'Program', role: 'viewer', createdAt: '2026-12-27T10:00:00Z', expiresAt: null, lastUsedAt: null }],
     'GET /connections': [{ id: 'c1', name: 'Shop', kind: 'http', config: { baseUrl: 'https://shop.example.com' }, hasSecret: true, enabled: true, requireApproval: true }],
   };
@@ -236,7 +286,7 @@ describe('an auditor', () => {
 describe('a connection to Security Audit Toolkit', () => {
   afterEach(() => window.history.pushState(null, '', '/'));
   it('needs an address and an import token, and can ask a person first', async () => {
-    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /connections': [], 'POST /connections': {} });
+    const calls = server({ 'GET /auth/status': ways(), 'GET /me': me(), 'GET /connections': [], 'POST /connections': {} });
     window.history.pushState(null, '', '/connections');
     show(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'New connection' }));
@@ -253,7 +303,7 @@ describe('a connection to Security Audit Toolkit', () => {
 describe('the dashboard', () => {
   it.each([['en', 'Mock AI (no language model)'], ['fi', 'Jäljitelmätekoäly (ei kielimallia)']] as const)('names the kind of the provider in the language of the page (%s)', async (locale, name) => {
     const none = { active: 0, waiting: 0, paused: 0, pendingApprovals: 0, succeeded: 0, failed: 0, cancelled: 0, averageSeconds: null, tokensIn: 5, tokensOut: 5, cost: null, publishedWorkflows: 0, daily: [], failedSteps: [], agents: [], workflows: [] };
-    server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me('admin', locale), 'GET /dashboard': { ...none, providers: [{ provider: 'mock', model: 'mock-1', steps: 2, tokens: 10, cost: null }] } });
+    server({ 'GET /auth/status': ways(), 'GET /me': me('admin', locale), 'GET /dashboard': { ...none, providers: [{ provider: 'mock', model: 'mock-1', steps: 2, tokens: 10, cost: null }] } });
     show(<MemoryRouter><Dashboard /></MemoryRouter>, locale);
     const row = (await screen.findByRole('rowheader', { name: 'mock-1' })).closest('tr')!;
     expect(within(row).getByText(name)).toBeInTheDocument();

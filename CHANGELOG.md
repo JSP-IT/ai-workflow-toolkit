@@ -15,6 +15,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   changes nothing and cannot decide on approvals.
 - The setting `SETUP_CODE` for the code of the first administrator. It is then not written to the log.
 - The language and the appearance follow those of a common start page, when there is one on the same domain.
+- Single sign-on with Keycloak or another OpenID Connect service, off by default. Roles come from the service, and signing
+  out works in both directions. See [Single sign-on](docs/single-sign-on.md).
+- `DATABASE_URL_FILE`, `SECRET_KEY_FILE` and `SETUP_CODE_FILE` read the value from a file.
 
 ### Fixed
 

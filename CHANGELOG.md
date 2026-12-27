@@ -14,6 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The role *Auditor*: reads what a viewer reads, and also the audit log, the people and the settings without secrets. It
   changes nothing and cannot decide on approvals.
 - The setting `SETUP_CODE` for the code of the first administrator. It is then not written to the log.
+- The language and the appearance follow those of a common start page, when there is one on the same domain.
 
 ### Fixed
 

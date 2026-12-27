@@ -102,7 +102,7 @@ export async function addSampleData(ctx: AppContext, l: Locale): Promise<boolean
     nodes: [
       { id: 'start', type: 'start', name: t('Question', 'Kysymys'), position: { x: 0, y: 140 }, config: { inputs: [{ name: 'question', label: t('Question', 'Kysymys'), type: 'text', required: true }] } },
       { id: 'agent', type: 'ai.agent', name: t('Customer helper', 'Asiakasavustaja'), position: { x: 260, y: 140 }, config: { agentId: agent, task: '{{ input.question }}', data: {} } },
-      { id: 'result', type: 'flow.output', name: t('Result', 'Tulos'), position: { x: 520, y: 140 }, config: { values: { answer: '{{ steps.agent.text }}' } } },
+      { id: 'result', type: 'flow.output', name: t('Result', 'Tulos'), position: { x: 520, y: 140 }, config: { values: { answer: '{{ steps.agent.text }}' }, labels: { answer: t('Answer', 'Vastaus') } } },
     ],
     edges: [{ id: 'e1', source: 'start', output: 'out', target: 'agent' }, { id: 'e2', source: 'agent', output: 'out', target: 'result' }],
     variables: [],

@@ -137,8 +137,13 @@
         "config": {
           "values": {
             "open": "{{ length(steps.risks.open) }}",
-            "counts": "{{ steps.risks.counts }}",
+            "critical": "{{ steps.risks.counts.critical }}",
             "tasks": "{{ steps.document.document }}"
+          },
+          "labels": {
+            "open": "Open risks",
+            "critical": "Critical risks",
+            "tasks": "Remediation tasks"
           }
         }
       }

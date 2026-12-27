@@ -73,6 +73,7 @@ test('a workflow is drawn on the canvas', async () => {
   await panel().getByLabel('Title').fill('Is this summary right?');
   await panel().getByRole('button', { name: 'What to show: Add a row' }).click();
   await panel().getByLabel('Name 1').fill('summary');
+  await panel().getByLabel('Label: summary').fill('Summary for the customer');
   await panel().getByLabel('Value: summary').fill('{{ steps.summarize.text }}');
   await panel().getByLabel('The approver may correct the values').check();
 
@@ -131,8 +132,10 @@ test('the run survives a stop and a start of the server, and ends after the appr
   await expect(page.getByText('This run waits for a decision.')).toBeVisible();
   await page.getByRole('link', { name: /Go to the approval/ }).click();
   await expect(page.getByRole('heading', { name: 'Is this summary right?' })).toBeVisible();
-  await expect(page.getByLabel('summary', { exact: true })).toHaveValue(/delivery is late/);
-  await page.getByLabel('summary', { exact: true }).fill('The storm delays the delivery.');
+  // The approver sees the label and not the name.
+  await expect(page.getByLabel('Summary for the customer')).toHaveValue(/delivery is late/);
+  await expect(page.getByLabel('summary', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Summary for the customer').fill('The storm delays the delivery.');
   await page.getByLabel('Comment').fill('Made shorter');
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('The decision is saved. The run continues.')).toBeVisible();
@@ -145,6 +148,8 @@ test('the history tells everything that happened', async () => {
   for (const line of ['The run started', 'Short version: Succeeded', 'Human approval: Waits for a person', 'Human approval: Approved by Aino Admin “Made shorter”', 'Result: Succeeded', 'The run succeeded']) await expect(history.filter({ hasText: line }).first()).toBeVisible();
   const detail = page.locator('.run-detail');
   await expect(detail).toContainText('The storm delays the delivery.');
+  // The result has no label of its own, so it has that of the value that it passes on.
+  await expect(detail).toContainText('Summary for the customer');
   await detail.getByLabel('Steps').selectOption({ label: 'Short version' });
   await expect(detail).toContainText('mock-1');
   await expect(detail).toContainText('The delivery is late because of the storm.');

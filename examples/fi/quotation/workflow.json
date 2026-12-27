@@ -48,30 +48,35 @@
           "fields": [
             {
               "name": "customer",
+              "label": "Asiakas",
               "type": "text",
               "required": true,
               "description": "Asiakas, Yritys"
             },
             {
               "name": "work",
+              "label": "Työ",
               "type": "text",
               "required": true,
               "description": "Työ, Tarve"
             },
             {
               "name": "requirements",
+              "label": "Vaatimukset",
               "type": "list",
               "required": false,
               "description": "Vaatimukset"
             },
             {
               "name": "hours",
+              "label": "Arvioidut tunnit",
               "type": "number",
               "required": false,
               "description": "Arvioidut tunnit"
             },
             {
               "name": "deadline",
+              "label": "Toivottu valmistuminen",
               "type": "date",
               "required": false,
               "description": "Toivottu valmistuminen, Määräaika"
@@ -95,6 +100,12 @@
             "net": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate, 2) }}",
             "vat": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * vars.vatRate / 100, 2) }}",
             "total": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * (1 + vars.vatRate / 100), 2) }}"
+          },
+          "labels": {
+            "hours": "Arvioidut tunnit",
+            "net": "Hinta ilman veroa",
+            "vat": "Arvonlisävero",
+            "total": "Yhteensä"
           }
         }
       },
@@ -136,7 +147,10 @@
           "role": "operator",
           "onTimeout": "reject",
           "title": "Tarjous: {{ steps.needs.data.customer }}",
-          "instructions": "Tarkista kuvaus ja tunnit. Korjaa arvoja tarvittaessa."
+          "instructions": "Tarkista kuvaus ja tunnit. Korjaa arvoja tarvittaessa.",
+          "labels": {
+            "description": "Työn kuvaus"
+          }
         }
       },
       {
@@ -165,6 +179,9 @@
           "values": {
             "total": "{{ steps.review.data.total }}",
             "quotation": "{{ steps.document.document }}"
+          },
+          "labels": {
+            "quotation": "Tarjous"
           }
         }
       }
@@ -216,6 +233,7 @@
     "variables": [
       {
         "name": "vatRate",
+        "label": "Arvonlisäverokanta (%)",
         "value": 25.5
       }
     ]

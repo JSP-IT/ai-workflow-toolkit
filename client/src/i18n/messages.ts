@@ -229,6 +229,7 @@ export const messages = {
   'editor.type': ['Type', 'Tyyppi'],
   'editor.required': ['Required', 'Pakollinen'],
   'editor.label': ['Label', 'Näkyvä nimi'],
+  'editor.labelFrom': ['Label: {label}', 'Näkyvä nimi: {label}'],
   'editor.defaultValue': ['Default value', 'Oletusarvo'],
   'editor.fieldHint': ['Meaning, or words that stand for it', 'Merkitys tai sanat, jotka tarkoittavat sitä'],
   'editor.addRow': ['Add a row', 'Lisää rivi'],
@@ -464,6 +465,11 @@ export const messages = {
   'tool.builtin:calculate': ['Calculator', 'Laskin'],
   'tool.builtin:today': ["Today's date", 'Tämä päivä'],
   'tool.builtin:read_document': ['Read documents of the run', 'Lue suorituksen asiakirjoja'],
+  // The same tools by the names that an agent uses.
+  'tool.calculate': ['Calculator', 'Laskin'],
+  'tool.today': ["Today's date", 'Tämä päivä'],
+  'tool.read_document': ['Read a document', 'Lue asiakirja'],
+  'tool.search_knowledge': ['Search knowledge', 'Hae tietämyksestä'],
 
   'knowledge.title': ['Knowledge', 'Tietämys'],
   'knowledge.subtitle': ['Collections of texts that workflows and agents can search.', 'Tekstikokoelmia, joista työnkulut ja agentit voivat hakea.'],
@@ -671,6 +677,7 @@ export const messages = {
   'issue.required': ['Fill in: {field}', 'Täytä: {field}'],
   'issue.option': ['Choose one of the options: {field}', 'Valitse jokin vaihtoehdoista: {field}'],
   'issue.range': ['{field} must be between {detail}', '{field}: arvon on oltava välillä {detail}'],
+  'issue.label': ['A label must be a short text: {detail}', 'Näkyvän nimen on oltava lyhyt teksti: {detail}'],
   'issue.value_type': ['The value does not fit: {field}', 'Arvo ei kelpaa: {field}'],
   'issue.expression': ['The expression cannot be read: {field}', 'Lauseketta ei voi lukea: {field}'],
   'issue.unknown_name': ['{field}: there is nothing called {detail}', '{field}: nimeä {detail} ei ole'],

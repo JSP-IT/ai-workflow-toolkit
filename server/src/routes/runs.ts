@@ -3,11 +3,12 @@ import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { many, one } from '../db/database.ts';
-import type { RunRow, StepRow } from '../engine/types.ts';
+import type { Pins, RunRow, StepRow } from '../engine/types.ts';
 import { badRequest, HttpError, notFound } from '../errors.ts';
 import { Anything, audit, ID, LIST, Ok, okay, type AppContext, type Routes } from '../http.ts';
 import { redact } from '../redact.ts';
 import { checkedMime, safeFileName, storeDocument, UPLOAD_TYPES } from '../services/documents.ts';
+import { runLabels } from '../services/labels.ts';
 import { fireEvent, fireUpload } from '../services/triggers.ts';
 
 const Status = z.enum(['running', 'waiting', 'paused', 'succeeded', 'failed', 'cancelled']);
@@ -20,7 +21,9 @@ const StepShape = z.object({
   id: z.uuid(), nodeId: z.string(), type: z.string(), name: z.string(), status: z.string(), attempt: z.number(), outputs: z.array(z.string()).nullable(), input: z.unknown(), output: z.unknown(), error: Problem.nullable(),
   tokensIn: z.number(), tokensOut: z.number(), cost: z.number().nullable(), provider: z.string().nullable(), model: z.string().nullable(), startedAt: z.date().nullable(), finishedAt: z.date().nullable(), childRunId: z.uuid().nullable(),
 });
+const Labels = z.record(z.string(), z.string()).describe('What people see instead of the names of the fields. The key is the path of a field, for example "data.dueDate", without places in lists. A field without a label is not here.');
 const RunDetail = RunSummary.extend({
+  labels: z.object({ input: Labels, variables: Labels, output: Labels, steps: z.record(z.string(), z.object({ input: Labels, output: Labels })).describe('By the id of the step in the workflow') }).describe('Labels from the version of the workflow that the run uses'),
   definition: Anything, input: z.unknown(), output: z.unknown(), variables: z.unknown(), sourceDetail: z.unknown(), retryOf: z.uuid().nullable(), revealed: z.boolean(), steps: z.array(StepShape),
   events: z.array(z.object({ id: z.number(), stepId: z.uuid().nullable(), type: z.string(), data: z.unknown(), at: z.date() })),
   documents: z.array(z.object({ id: z.uuid(), name: z.string(), mime: z.string(), size: z.number() })),
@@ -30,6 +33,7 @@ const Approval = z.object({
   id: z.uuid(), runId: z.uuid(), workflow: z.string(), step: z.string(), kind: z.enum(['approval', 'review', 'action']), title: z.string(), instructions: z.string(), data: Anything, editable: z.boolean(), role: z.enum(['operator', 'editor', 'admin']),
   status: z.enum(['pending', 'approved', 'rejected', 'expired', 'cancelled']), comment: z.string(), decidedBy: z.string().nullable(), decidedAt: z.date().nullable(), dueAt: z.date().nullable(), createdAt: z.date(), mayDecide: z.boolean(),
 });
+const ApprovalDetail = Approval.extend({ labels: Labels });
 const Document = z.object({ id: z.uuid(), name: z.string(), mime: z.string(), size: z.number(), origin: z.string(), runId: z.uuid().nullable(), createdAt: z.date() });
 
 const STATUS = "CASE WHEN r.paused THEN 'paused' ELSE r.status END";
@@ -58,7 +62,7 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
     description: 'Values that look sensitive are hidden. "reveal=true" shows them to editors and administrators, and is written to the audit log.',
     query: z.strictObject({ reveal: z.stringbool().default(false) }), response: RunDetail,
     handler: async ({ auth, params, query }) => {
-      const run = await one<RunRow & { definition: Definition }>(db, `SELECT ${SUMMARY}, r.input, r.output, r.variables, r.source_detail AS "sourceDetail", r.retry_of AS "retryOf", v.definition ${FROM} WHERE r.org_id = $1 AND r.id = $2`, [auth.orgId, params.id]);
+      const run = await one<RunRow & { definition: Definition; pins: Pins }>(db, `SELECT ${SUMMARY}, r.input, r.output, r.variables, r.source_detail AS "sourceDetail", r.retry_of AS "retryOf", v.definition, r.pins ${FROM} WHERE r.org_id = $1 AND r.id = $2`, [auth.orgId, params.id]);
       if (!run) throw notFound();
       if (query.reveal) {
         if (!can(auth.role, 'reveal')) throw new HttpError(403, 'forbidden', 'Your role does not allow this');
@@ -72,8 +76,9 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
            FROM steps s WHERE s.run_id = $1 ORDER BY s.started_at NULLS LAST, s.id`,
         [params.id],
       );
+      const { pins, ...shown } = run;
       return {
-        ...run,
+        ...shown, labels: await runLabels(db, run.definition, pins),
         input: hide(run.input), output: hide(run.output), variables: hide(run.variables), error: hide(run.error), sourceDetail: hide((run as unknown as { sourceDetail: unknown }).sourceDetail), revealed: query.reveal,
         steps: steps.map((s) => ({ ...s, input: hide(s.input), output: hide(s.output), error: hide(s.error) })),
         events: (await many<{ data: unknown }>(db, 'SELECT id, step_id AS "stepId", type, data, at FROM run_events WHERE run_id = $1 ORDER BY id LIMIT 5000', [params.id])).map((e) => ({ ...e, data: hide(e.data) })),
@@ -123,11 +128,13 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
     },
   });
   routes.add({
-    method: 'GET', path: '/approvals/{id}', tag: 'Approvals', access: 'view', summary: 'One approval', params: ID, response: Approval,
+    method: 'GET', path: '/approvals/{id}', tag: 'Approvals', access: 'view', summary: 'One approval', params: ID, response: ApprovalDetail,
+    description: '"labels" has what people see instead of the names in "data". Send the names, not the labels, when you decide.',
     handler: async ({ auth, params }) => {
       const a = await one<{ data: unknown; title: string; role: Role; status: string }>(db, `SELECT ${APPROVAL} WHERE a.org_id = $1 AND a.id = $2`, [auth.orgId, params.id]);
       if (!a) throw notFound();
-      return showApproval(auth.role, a);
+      const from = (await one<{ definition: Definition; pins: Pins; node: string; kind: string }>(db, 'SELECT v.definition, r.pins, s.node_id AS node, a.kind FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflow_versions v ON v.id = r.version_id JOIN steps s ON s.id = a.step_id WHERE a.id = $1', [params.id]))!;
+      return { ...showApproval(auth.role, a), labels: from.kind === 'approval' ? ((await runLabels(db, from.definition, from.pins)).steps[from.node]?.input ?? {}) : {} };
     },
   });
   routes.add({

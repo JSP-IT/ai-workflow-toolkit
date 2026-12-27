@@ -1,4 +1,4 @@
-import type { Definition } from '@awt/shared';
+import { choiceOf, labelAt, nameOf, type Definition, type Labels } from '@awt/shared';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Ban, Eye, EyeOff, Pause, Play, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -7,18 +7,38 @@ import { api, download } from '../api/client.ts';
 import type { Approval, List, Run, RunEvent, Step } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
 import { NodeIcon } from '../components/NodeIcon.tsx';
+import { ToolCallValues, useToolName } from '../components/ToolCall.tsx';
 import { Status } from '../components/status.tsx';
-import { Card, Confirm, ErrorNotice, Loading, Notice, PageHeader, ProblemText, useAction, useErrorText, useLoader, ValueView } from '../components/ui.tsx';
+import { Card, Confirm, ErrorNotice, Loading, Notice, PageHeader, ProblemText, useAction, useErrorText, useLoader, ValueView, type Names } from '../components/ui.tsx';
 import { Canvas } from '../editor/Canvas.tsx';
 import { useI18n, type MessageKey } from '../i18n/index.tsx';
 import { useFileSize } from './Documents.tsx';
 import { runSeconds } from './Runs.tsx';
 
+/** The labels that the workflow gives. */
+const given = (labels: Labels): Names => ({ field: (path) => labelAt(labels, path, '') || null });
+
 const isLive = (r: Run) => ['running', 'waiting', 'paused'].includes(r.status);
 
 function StepDetail({ step, run }: { step: Step; run: Run }) {
-  const { t, duration, number, dateTime } = useI18n();
+  const { t, duration, number, dateTime, text } = useI18n();
+  const toolName = useToolName();
   const calls = run.toolCalls.filter((c) => c.stepId === step.id);
+  const names = (side: 'input' | 'output'): Names => {
+    const labels = run.labels.steps[step.nodeId]?.[side];
+    const repeats = !!run.definition.nodes.find((n) => n.id === step.nodeId)?.settings?.forEach;
+    return {
+      field: (path) => {
+        const word = nameOf(step.type, side, path, repeats);
+        return word ? text(word) : labelAt(labels, path, '') || null;
+      },
+      // A list can have names of fields in it, for example those that were not found.
+      value: (path, value) => {
+        const word = choiceOf(step.type, side, path, value, repeats);
+        return word ? text(word) : labelAt(labels, `${path}.${value}`, '') || null;
+      },
+    };
+  };
   const seconds = step.startedAt && step.finishedAt ? (new Date(step.finishedAt).getTime() - new Date(step.startedAt).getTime()) / 1000 : null;
   return (
     <>
@@ -28,15 +48,15 @@ function StepDetail({ step, run }: { step: Step; run: Run }) {
       </p>
       {step.childRunId && <p><Link to={`/runs/${step.childRunId}`}>{t('run.child')}</Link></p>}
       {step.error && <><h3>{t('run.error')}</h3><ProblemText problem={step.error} /></>}
-      {step.model !== null && <p>{t('run.model')}: <span className="mono">{step.model || step.provider}</span></p>}
+      {step.model !== null && <p>{t('run.model')}: {step.model ? <span className="mono">{step.model}</span> : step.provider && t(`kind.${step.provider}`)}</p>}
       {step.tokensIn + step.tokensOut > 0 && <p>{t('run.tokensLabel')}: {t('run.tokens', { in: step.tokensIn, out: step.tokensOut })}{step.cost !== null && ` · ${t('run.cost')}: ${number(step.cost, 4)}`}</p>}
-      <h3>{t('run.input')}</h3><ValueView value={step.input} />
-      <h3>{t('run.output')}</h3><ValueView value={step.output} />
+      <h3>{t('run.input')}</h3><ValueView value={step.input} names={names('input')} />
+      <h3>{t('run.output')}</h3><ValueView value={step.output} names={names('output')} />
       {calls.length > 0 && (
         <>
           <h3>{t('run.toolCalls')}</h3>
           <ul className="plain-list list">
-            {calls.map((c) => <li key={c.id}><details><summary><Status status={c.status} small /> <strong>{c.tool}</strong> {c.agent && <span className="muted">{c.agent}</span>}</summary><h4>{t('tools.arguments')}</h4><ValueView value={c.arguments} /><h4>{t('tools.result')}</h4><ValueView value={c.result} /></details></li>)}
+            {calls.map((c) => <li key={c.id}><details><summary><Status status={c.status} small /> <strong>{toolName(c.tool)}</strong> {c.agent && <span className="muted">{c.agent}</span>}</summary><ToolCallValues call={c} /></details></li>)}
           </ul>
         </>
       )}
@@ -142,9 +162,9 @@ export default function RunPage() {
           </select>
           {step ? <StepDetail step={step} run={run} /> : (
             <>
-              <h3>{t('run.output')}</h3><ValueView value={run.output} />
-              <h3>{t('run.input')}</h3><ValueView value={run.input} />
-              {!!run.variables && Object.keys(run.variables).length > 0 && <><h3>{t('run.variables')}</h3><ValueView value={run.variables} /></>}
+              <h3>{t('run.output')}</h3><ValueView value={run.output} names={given(run.labels.output)} />
+              <h3>{t('run.input')}</h3><ValueView value={run.input} names={given(run.labels.input)} />
+              {!!run.variables && Object.keys(run.variables).length > 0 && <><h3>{t('run.variables')}</h3><ValueView value={run.variables} names={given(run.labels.variables)} /></>}
               {run.documents.length > 0 && <><h3>{t('run.documents')}</h3><ul className="plain-list list">{run.documents.map((d) => <li key={d.id}>{may('run') ? <button type="button" className="link" onClick={() => void act(() => download(`/documents/${d.id}/content`, d.name))}>{d.name}</button> : d.name} <span className="muted">{size(d.size)}</span></li>)}</ul></>}
               <p className="muted">{t('run.selectStep')}</p>
             </>

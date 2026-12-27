@@ -95,7 +95,7 @@
           "onTimeout": "reject",
           "title": "Tehtävät: {{ steps.risks.title }}",
           "instructions": "Avoimia riskejä on {{ length(steps.risks.open) }}. Tarkista tehtävät, niiden järjestys ja päivät.",
-          "text": "## Yhteenveto\n\n{{ steps.summary.text }}\n\n## Tehtävät\n\n{{ join(map(steps.risks.open, \"- [\" + upper(it.severity) + \"] \" + it.recommendation + \" (\" + it.id + \", viimeistään \" + coalesce(it.due, \"–\") + \")\"), \"\\n\") }}"
+          "text": "## Yhteenveto\n\n{{ steps.summary.text }}\n\n## Tehtävät\n\n{{ join(map(steps.risks.open, \"- [\" + { critical: \"KRIITTINEN\", high: \"KORKEA\", medium: \"KESKITASO\", low: \"MATALA\", info: \"TIEDOKSI\" }[it.severity] + \"] \" + it.recommendation + \" (\" + it.id + \", viimeistään \" + coalesce(it.due, \"–\") + \")\"), \"\\n\") }}"
         }
       },
       {
@@ -137,8 +137,13 @@
         "config": {
           "values": {
             "open": "{{ length(steps.risks.open) }}",
-            "counts": "{{ steps.risks.counts }}",
+            "critical": "{{ steps.risks.counts.critical }}",
             "tasks": "{{ steps.document.document }}"
+          },
+          "labels": {
+            "open": "Avoimia riskejä",
+            "critical": "Kriittisiä riskejä",
+            "tasks": "Korjaustehtävät"
           }
         }
       }

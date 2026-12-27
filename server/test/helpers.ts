@@ -1,5 +1,5 @@
 import type { Definition, NodeSettings, Role, WorkflowNode } from '@awt/shared';
-import { defaultConfig } from '@awt/shared';
+import { defaultConfig, nameOf } from '@awt/shared';
 import type { FastifyInstance } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -143,6 +143,28 @@ export async function runNow(w: World, o: Org, workflowId: string, input: object
 export const show = async (o: Org, runId: string): Promise<Reply['body']> => (await o.editor('GET', `/runs/${runId}?reveal=true`)).body;
 export const step = (run: Reply['body'], id: string): Reply['body'] => run.steps.find((s: { nodeId: string }) => s.nodeId === id);
 export const statuses = (run: Reply['body']): Record<string, string> => Object.fromEntries(run.steps.map((s: { nodeId: string; status: string }) => [s.nodeId, s.status]));
+
+/** The names in a run that a person would see as they are, because neither the application nor the workflow has words for them. */
+export function rawNames(run: Reply['body']): string[] {
+  const found = new Set<string>();
+  const walk = (value: unknown, path: string, place: string, known: (path: string) => boolean) => {
+    if (Array.isArray(value)) for (const v of value) walk(v, path, place, known);
+    // A document is shown by its name.
+    else if (value && typeof value === 'object' && !('mime' in value && 'size' in value)) {
+      for (const [k, v] of Object.entries(value)) {
+        const at = path ? `${path}.${k}` : k;
+        if (!known(at)) found.add(`${place}: ${at}`);
+        walk(v, at, place, known);
+      }
+    }
+  };
+  for (const part of ['input', 'output', 'variables'] as const) walk(run[part], '', part, (p) => Object.hasOwn(run.labels[part], p));
+  for (const s of run.steps) {
+    const repeats = !!run.definition.nodes.find((n: { id: string }) => n.id === s.nodeId).settings?.forEach;
+    for (const side of ['input', 'output'] as const) walk(s[side], '', `${s.nodeId} ${side}`, (p) => !!nameOf(s.type, side, p, repeats) || Object.hasOwn(run.labels.steps[s.nodeId][side], p));
+  }
+  return [...found].sort();
+}
 
 export interface Received {
   method: string;

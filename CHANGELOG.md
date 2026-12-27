@@ -22,6 +22,7 @@ The first version.
 - A durable engine on PostgreSQL: retries, time limits, error branches, pause, cancel, retry from the failure, and recovery
   after a restart. Actions outside are sent at most once when the receiver cannot recognise a repeat.
 - Dry run without effects outside.
+- Labels for fields: approvals, the start form and runs show them, while data, expressions and the API use the names.
 - Overview of runs, approvals, durations, AI use, estimated costs, failures and agents.
 - Organisations, four roles, API keys, encrypted credentials, restricted outbound connections, an audit log and retention.
 - Five templates with invented data, in English and Finnish.

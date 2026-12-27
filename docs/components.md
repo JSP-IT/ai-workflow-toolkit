@@ -72,6 +72,7 @@ Sets the result of the workflow. Other workflows and the API get it.
 | Setting | Name | Kind | |
 | --- | --- | --- | --- |
 | `values` | Fields of the result | values | required |
+| `labels` | Labels of the fields | labels | – |
 
 ## AI
 
@@ -285,6 +286,7 @@ Builds new fields from earlier results with expressions.
 | Setting | Name | Kind | |
 | --- | --- | --- | --- |
 | `values` | Fields | values | required |
+| `labels` | Labels of the fields | labels | – |
 
 ### Set variables
 
@@ -369,6 +371,7 @@ Stops until a person approves or rejects. The wait survives restarts.
 | `title` | Title | template | required |
 | `instructions` | Instructions for the approver | longtemplate | – |
 | `data` | What to show | values | – |
+| `labels` | Labels of the fields | labels | – |
 | `editable` | The approver may correct the values | boolean | default `false` |
 | `role` | Who may decide | select | one of `operator`, `editor`, `admin`; default `operator` |
 | `dueHours` | Time to decide (hours, empty: no limit) | number | 0–8760 |

@@ -1,4 +1,4 @@
-import type { ConnectionKind, Definition, Issue, Locale, Requirement, Role } from '@awt/shared';
+import type { ConnectionKind, Definition, Issue, Labels, Locale, Requirement, Role, WorkflowLabels } from '@awt/shared';
 
 export interface OrgSettings {
   retentionDays?: number;
@@ -102,7 +102,7 @@ export interface Step {
   tokensIn: number;
   tokensOut: number;
   cost: number | null;
-  provider: string | null;
+  provider: ConnectionKind | null;
   model: string | null;
   startedAt: string | null;
   finishedAt: string | null;
@@ -136,6 +136,7 @@ export interface DocumentRef {
 }
 export interface Run extends RunSummary {
   definition: Definition;
+  labels: WorkflowLabels;
   input: unknown;
   output: unknown;
   variables: unknown;
@@ -165,6 +166,8 @@ export interface Approval {
   dueAt: string | null;
   createdAt: string;
   mayDecide: boolean;
+  /** Only when one approval is asked for by its id. */
+  labels?: Labels;
 }
 export interface StoredDocument extends DocumentRef {
   origin: 'upload' | 'generated';
@@ -261,7 +264,7 @@ export interface Dashboard {
   publishedWorkflows: number;
   daily: { day: string; succeeded: number; failed: number; cancelled: number; averageSeconds: number | null; tokens: number }[];
   failedSteps: { runId: string; workflow: string; step: string; code: string; message: string; at: string }[];
-  providers: { provider: string; model: string; steps: number; tokens: number; cost: number | null }[];
+  providers: { provider: ConnectionKind; model: string; steps: number; tokens: number; cost: number | null }[];
   agents: { agent: string; calls: number; denied: number; rejected: number; errors: number; lastAt: string }[];
   workflows: { id: string; name: string; runs: number; failed: number; averageSeconds: number | null }[];
 }

@@ -223,7 +223,7 @@ legend { padding: 0 4px; }
 .table { width: 100%; border-collapse: collapse; background: var(--surface); }
 .table th, .table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
 .table thead th { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
-.table td.num { white-space: nowrap; }
+.table td.num, .table .nowrap { white-space: nowrap; }
 .table tbody th { font-weight: 550; }
 .table .num { text-align: right; }
 .table--small th, .table--small td { padding: 4px 8px; font-size: 0.86rem; }

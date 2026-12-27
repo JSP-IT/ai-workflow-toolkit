@@ -346,13 +346,20 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const isDocument = (v: unknown): v is { name: string } => isObject(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.mime === 'string' && typeof v.size === 'number';
 const isPlain = (v: unknown) => !v || typeof v !== 'object';
 
+/** What people see instead of the names in a value. A path has no places of lists in it. Null: the name or the value as it is. */
+export interface Names {
+  field: (path: string) => string | null;
+  value?: (path: string, value: string) => string | null;
+}
+
 /** A value that anyone can read: the fields of an object as a list, a list of alike objects as a table, the rest as text. */
-export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number }) {
+export function ValueView({ value, names, path = '', depth = 0 }: { value: unknown; names?: Names | undefined; path?: string; depth?: number }) {
   const { t, number } = useI18n();
+  const at = (key: string) => (path ? `${path}.${key}` : key);
   if (value === null || value === undefined || value === '') return <span className="muted">–</span>;
   if (typeof value === 'boolean') return <>{t(value ? 'common.yes' : 'common.no')}</>;
   if (typeof value === 'number') return <>{number(value, 4)}</>;
-  if (typeof value === 'string') return <span className="text-value">{value}</span>;
+  if (typeof value === 'string') return <span className="text-value">{names?.value?.(path, value) ?? value}</span>;
   if (depth > 3) return <pre className="json">{JSON.stringify(value, null, 2)}</pre>;
   if (Array.isArray(value)) {
     if (value.length === 0) return <span className="muted">–</span>;
@@ -362,7 +369,7 @@ export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number
         <ul className="plain-list">
           {value.map((v, i) => (
             <li key={i}>
-              <ValueView value={v} depth={depth + 1} />
+              <ValueView value={v} names={names} path={path} depth={depth + 1} />
             </li>
           ))}
         </ul>
@@ -377,7 +384,7 @@ export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number
             <thead>
               <tr>
                 {columns.map((c) => (
-                  <th key={c} scope="col">{c}</th>
+                  <th key={c} scope="col">{names?.field(at(c)) ?? c}</th>
                 ))}
               </tr>
             </thead>
@@ -386,7 +393,7 @@ export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number
                 <tr key={i}>
                   {columns.map((c) => (
                     <td key={c}>
-                      <ValueView value={r[c]} depth={depth + 1} />
+                      <ValueView value={r[c]} names={names} path={at(c)} depth={depth + 1} />
                     </td>
                   ))}
                 </tr>
@@ -405,9 +412,9 @@ export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number
     <dl className="values">
       {entries.map(([k, v]) => (
         <div key={k}>
-          <dt>{k}</dt>
+          <dt>{names?.field(at(k)) ?? k}</dt>
           <dd>
-            <ValueView value={v} depth={depth + 1} />
+            <ValueView value={v} names={names} path={at(k)} depth={depth + 1} />
           </dd>
         </div>
       ))}

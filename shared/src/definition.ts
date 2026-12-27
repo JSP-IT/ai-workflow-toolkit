@@ -11,6 +11,7 @@ export const INPUT_TYPES: readonly InputType[] = ['text', 'longtext', 'number', 
 
 export interface InputField {
   name: string;
+  /** What people see. The name is what expressions, files and programs use. */
   label: string;
   type: InputType;
   required: boolean;
@@ -49,6 +50,8 @@ export interface WorkflowEdge {
 
 export interface Variable {
   name: string;
+  /** What people see instead of the name. */
+  label?: string;
   value: unknown;
 }
 

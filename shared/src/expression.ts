@@ -538,6 +538,26 @@ export function references(source: string): string[][] {
   return found;
 }
 
+/**
+ * The paths whose value the expression gives as it is, the preferred one first: steps.a.total, input.x ?? input.y and
+ * coalesce(input.x, 0). None when the value is calculated.
+ */
+export function valuePaths(source: string): string[][] {
+  const paths = (n: Node): string[][] => {
+    if (n.k === 'name') return [[n.name]];
+    if (n.k === 'get') {
+      if (n.key.k !== 'lit' || typeof n.key.v !== 'string') return [];
+      const key = n.key.v;
+      return paths(n.of).slice(0, 1).map((p) => [...p, key]);
+    }
+    if (n.k === 'bin' && n.op === '??') return [...paths(n.a), ...paths(n.b)];
+    if (n.k === 'if') return [...paths(n.a), ...paths(n.b)];
+    if (n.k === 'call' && n.fn === 'coalesce') return n.args.flatMap(paths);
+    return [];
+  };
+  return paths(parseExpression(source));
+}
+
 /** Every expression inside the texts of a JSON value. */
 export function expressionsIn(value: unknown): string[] {
   if (typeof value === 'string') return parseTemplate(value).flatMap((p) => (p.expression === undefined ? [] : [p.expression]));

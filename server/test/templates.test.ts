@@ -2,7 +2,7 @@ import { hasErrors, validateDefinition } from '@awt/shared';
 import { describe, expect, it } from 'vitest';
 import { TEMPLATES } from '../src/samples/templates.ts';
 import { documentText } from '../src/services/documents.ts';
-import { world, show, statuses, step, type Org, type World } from './helpers.ts';
+import { rawNames, world, show, statuses, step, type Org, type World } from './helpers.ts';
 
 const w: World = await world();
 const o: Org = await w.organization('Demo');
@@ -14,6 +14,11 @@ async function upload(api: Org['operator'], name: string, content: string): Prom
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return res.body.documents[0].id as string;
 }
+
+const LABELS = {
+  en: { supplier: 'Supplier', invoiceNumber: 'Invoice number', invoiceDate: 'Invoice date', dueDate: 'Due date', net: 'Total without VAT', vat: 'VAT', total: 'Total to pay', reference: 'Payment reference' },
+  fi: { supplier: 'Toimittaja', invoiceNumber: 'Laskun numero', invoiceDate: 'Laskun päivä', dueDate: 'Eräpäivä', net: 'Veroton summa', vat: 'Arvonlisävero', total: 'Maksettava yhteensä', reference: 'Viitenumero' },
+};
 
 describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
   const expected: Record<string, (run: never) => void> = {
@@ -56,7 +61,11 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     if (key !== 'documents') {
       const waiting = await show(o, started.body.id);
       expect(waiting.status, JSON.stringify(waiting.error)).toBe('waiting');
-      const approval = (await o.operator('GET', '/approvals')).body.items.find((a: { runId: string }) => a.runId === started.body.id);
+      const { id } = (await o.operator('GET', '/approvals')).body.items.find((a: { runId: string }) => a.runId === started.body.id);
+      const approval = (await o.operator('GET', `/approvals/${id}`)).body;
+      if (key === 'invoice') expect(approval.labels).toEqual(LABELS[language]);
+      if (approval.kind === 'approval') expect(Object.keys(approval.labels).sort()).toEqual(Object.keys(approval.data).sort());
+      expect(JSON.stringify(approval.data)).not.toMatch(language === 'fi' ? /\[(CRITICAL|HIGH|MEDIUM)\]/ : /\[(KRIITTINEN|KORKEA)\]/);
       expect(approval.title).not.toContain('{{');
       expect((await o.operator('POST', `/approvals/${approval.id}/decide`, { decision: 'approved' })).status).toBe(200);
       await w.drain();
@@ -64,6 +73,8 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     const run = await show(o, started.body.id);
     expect(run.status, JSON.stringify(run.error)).toBe('succeeded');
     expected[key]!(run as never);
+    // Every name that the pages show has words in the language of the example.
+    expect(rawNames(run)).toEqual([]);
     expect(run.steps.filter((s: { provider: string | null }) => s.provider).every((s: { provider: string }) => s.provider === 'mock')).toBe(true);
     for (const d of run.documents.filter((x: { mime: string }) => x.mime === 'application/pdf')) {
       const text = await documentText(w.db, o.id, d.id);

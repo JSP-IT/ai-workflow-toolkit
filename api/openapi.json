@@ -1903,7 +1903,8 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "description": "A step. \"config\" depends on the type, see docs/components.md. A field in config.inputs or config.fields can have a \"label\", which people see instead of the name. The steps data.transform, human.approval and flow.output have config.labels: an object from the name of a value to its label."
                         }
                       },
                       "edges": {
@@ -1923,7 +1924,21 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "The name in expressions"
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 200,
+                              "description": "What people see instead of the name. Optional"
+                            },
+                            "value": {
+                              "description": "The value at the start"
+                            }
+                          }
                         }
                       }
                     },
@@ -2585,7 +2600,8 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "description": "A step. \"config\" depends on the type, see docs/components.md. A field in config.inputs or config.fields can have a \"label\", which people see instead of the name. The steps data.transform, human.approval and flow.output have config.labels: an object from the name of a value to its label."
                         }
                       },
                       "edges": {
@@ -2605,7 +2621,21 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "The name in expressions"
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 200,
+                              "description": "What people see instead of the name. Optional"
+                            },
+                            "value": {
+                              "description": "The value at the start"
+                            }
+                          }
                         }
                       }
                     },
@@ -2722,7 +2752,8 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "description": "A step. \"config\" depends on the type, see docs/components.md. A field in config.inputs or config.fields can have a \"label\", which people see instead of the name. The steps data.transform, human.approval and flow.output have config.labels: an object from the name of a value to its label."
                         }
                       },
                       "edges": {
@@ -2742,7 +2773,21 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "The name in expressions"
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 200,
+                              "description": "What people see instead of the name. Optional"
+                            },
+                            "value": {
+                              "description": "The value at the start"
+                            }
+                          }
                         }
                       }
                     },
@@ -3524,7 +3569,8 @@
                             "propertyNames": {
                               "type": "string"
                             },
-                            "additionalProperties": {}
+                            "additionalProperties": {},
+                            "description": "A step. \"config\" depends on the type, see docs/components.md. A field in config.inputs or config.fields can have a \"label\", which people see instead of the name. The steps data.transform, human.approval and flow.output have config.labels: an object from the name of a value to its label."
                           }
                         },
                         "edges": {
@@ -3544,7 +3590,21 @@
                             "propertyNames": {
                               "type": "string"
                             },
-                            "additionalProperties": {}
+                            "additionalProperties": {},
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "description": "The name in expressions"
+                              },
+                              "label": {
+                                "type": "string",
+                                "maxLength": 200,
+                                "description": "What people see instead of the name. Optional"
+                              },
+                              "value": {
+                                "description": "The value at the start"
+                              }
+                            }
                           }
                         }
                       },
@@ -3672,7 +3732,8 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "description": "A step. \"config\" depends on the type, see docs/components.md. A field in config.inputs or config.fields can have a \"label\", which people see instead of the name. The steps data.transform, human.approval and flow.output have config.labels: an object from the name of a value to its label."
                         }
                       },
                       "edges": {
@@ -3692,7 +3753,21 @@
                           "propertyNames": {
                             "type": "string"
                           },
-                          "additionalProperties": {}
+                          "additionalProperties": {},
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "The name in expressions"
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 200,
+                              "description": "What people see instead of the name. Optional"
+                            },
+                            "value": {
+                              "description": "The value at the start"
+                            }
+                          }
                         }
                       }
                     },
@@ -5323,6 +5398,86 @@
                         "null"
                       ]
                     },
+                    "labels": {
+                      "type": "object",
+                      "properties": {
+                        "input": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "What people see instead of the names of the fields. The key is the path of a field, for example \"data.dueDate\", without places in lists. A field without a label is not here."
+                        },
+                        "variables": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "What people see instead of the names of the fields. The key is the path of a field, for example \"data.dueDate\", without places in lists. A field without a label is not here."
+                        },
+                        "output": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "What people see instead of the names of the fields. The key is the path of a field, for example \"data.dueDate\", without places in lists. A field without a label is not here."
+                        },
+                        "steps": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "input": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "description": "What people see instead of the names of the fields. The key is the path of a field, for example \"data.dueDate\", without places in lists. A field without a label is not here."
+                              },
+                              "output": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "description": "What people see instead of the names of the fields. The key is the path of a field, for example \"data.dueDate\", without places in lists. A field without a label is not here."
+                              }
+                            },
+                            "required": [
+                              "input",
+                              "output"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "By the id of the step in the workflow"
+                        }
+                      },
+                      "required": [
+                        "input",
+                        "variables",
+                        "output",
+                        "steps"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Labels from the version of the workflow that the run uses"
+                    },
                     "definition": {
                       "type": "object",
                       "propertyNames": {
@@ -5622,6 +5777,7 @@
                     "parentRunId",
                     "tokens",
                     "cost",
+                    "labels",
                     "definition",
                     "input",
                     "output",
@@ -6097,7 +6253,7 @@
           "Approvals"
         ],
         "summary": "One approval",
-        "description": "For every member.",
+        "description": "\"labels\" has what people see instead of the names in \"data\". Send the names, not the labels, when you decide. For every member.",
         "parameters": [
           {
             "name": "id",
@@ -6211,6 +6367,16 @@
                     },
                     "mayDecide": {
                       "type": "boolean"
+                    },
+                    "labels": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "What people see instead of the names of the fields. The key is the path of a field, for example \"data.dueDate\", without places in lists. A field without a label is not here."
                     }
                   },
                   "required": [
@@ -6230,7 +6396,8 @@
                     "decidedAt",
                     "dueAt",
                     "createdAt",
-                    "mayDecide"
+                    "mayDecide",
+                    "labels"
                   ],
                   "additionalProperties": false
                 }

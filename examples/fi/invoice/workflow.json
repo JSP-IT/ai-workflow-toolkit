@@ -54,48 +54,56 @@
           "fields": [
             {
               "name": "supplier",
+              "label": "Toimittaja",
               "type": "text",
               "required": true,
               "description": "Toimittaja, Myyjä"
             },
             {
               "name": "invoiceNumber",
+              "label": "Laskun numero",
               "type": "text",
               "required": true,
               "description": "Laskun numero"
             },
             {
               "name": "invoiceDate",
+              "label": "Laskun päivä",
               "type": "date",
               "required": true,
               "description": "Laskun päivä"
             },
             {
               "name": "dueDate",
+              "label": "Eräpäivä",
               "type": "date",
               "required": true,
               "description": "Eräpäivä"
             },
             {
               "name": "net",
+              "label": "Veroton summa",
               "type": "number",
               "required": true,
               "description": "Veroton summa"
             },
             {
               "name": "vat",
+              "label": "Arvonlisävero",
               "type": "number",
               "required": true,
               "description": "Arvonlisävero, ALV"
             },
             {
               "name": "total",
+              "label": "Maksettava yhteensä",
               "type": "number",
               "required": true,
               "description": "Maksettava yhteensä"
             },
             {
               "name": "reference",
+              "label": "Viitenumero",
               "type": "text",
               "required": false,
               "description": "Viitenumero"
@@ -225,6 +233,10 @@
           "values": {
             "invoice": "{{ steps.approve.data ?? steps.fix.data }}",
             "file": "{{ steps.export.document }}"
+          },
+          "labels": {
+            "invoice": "Lasku",
+            "file": "CSV-tiedosto"
           }
         }
       }

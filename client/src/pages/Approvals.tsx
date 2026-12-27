@@ -1,8 +1,10 @@
+import { labelAt, nameOf } from '@awt/shared';
 import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, qs } from '../api/client.ts';
 import type { Approval, List } from '../api/types.ts';
+import { useToolName } from '../components/ToolCall.tsx';
 import { Status } from '../components/status.tsx';
 import { Empty, ErrorNotice, Field, Flash, Loading, PageHeader, SearchBox, Tabs, useAction, useFlash, useLoader, useSearch, ValueView } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
@@ -20,12 +22,18 @@ export function parseLike(before: unknown, text: string): unknown {
 const asInput = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v));
 
 function Decide({ approval: a, onDone }: { approval: Approval; onDone: () => void }) {
-  const { t, dateTime } = useI18n();
+  const { t, dateTime, text } = useI18n();
   const [edited, setEdited] = useState<Record<string, string>>({});
+  const toolName = useToolName();
   const [comment, setComment] = useState('');
   const { busy, error, run } = useAction();
   const editing = a.editable && a.mayDecide;
-  const label = (key: string) => (a.kind === 'review' && key === 'text' ? t('approvals.text') : key);
+  // The labels that the workflow gives. What a connection or an agent asks to do has the names of the application itself.
+  const field = (path: string): string | null => {
+    if (a.kind === 'review' && path === 'text') return t('approvals.text');
+    const word = a.kind === 'action' && nameOf('action', 'input', path);
+    return word ? text(word) : labelAt(a.labels, path, '') || null;
+  };
   const broken = (key: string) => {
     try {
       parseLike(a.data[key], edited[key]!);
@@ -67,7 +75,7 @@ function Decide({ approval: a, onDone }: { approval: Approval; onDone: () => voi
             const set = (e: { target: { value: string } }) => setEdited({ ...edited, [k]: e.target.value });
             const structured = !!v && typeof v === 'object';
             return (
-              <Field key={k} label={label(k)} error={edited[k] !== undefined && broken(k) ? t('editor.badJson') : undefined}>
+              <Field key={k} label={field(k) ?? k} error={edited[k] !== undefined && broken(k) ? t('editor.badJson') : undefined}>
                 {(p) =>
                   typeof v === 'boolean' ? (
                     <select {...p} value={value} onChange={set}><option value="true">{t('common.yes')}</option><option value="false">{t('common.no')}</option></select>
@@ -82,7 +90,7 @@ function Decide({ approval: a, onDone }: { approval: Approval; onDone: () => voi
           })}
         </div>
       ) : (
-        <ValueView value={a.kind === 'review' ? a.data.text : a.data} />
+        <ValueView value={a.kind === 'review' ? a.data.text : a.data} names={{ field, value: (path, value) => (a.kind === 'action' && path === 'tool' ? toolName(value) : null) }} />
       )}
       {a.mayDecide ? (
         <>

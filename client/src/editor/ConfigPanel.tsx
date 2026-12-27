@@ -1,4 +1,4 @@
-import { inputsOf, isShown, nodeType, outputsOf, type Definition, type Issue, type NodeSettings, type OnError, type WorkflowNode } from '@awt/shared';
+import { inputsOf, isShown, labelsOf, nodeType, outputsOf, type Definition, type Issue, type NodeSettings, type OnError, type WorkflowNode } from '@awt/shared';
 import { Copy, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api/client.ts';
@@ -104,7 +104,7 @@ export function ConfigPanel(props: Props) {
   const own = issues.filter((i) => i.nodeId === node.id);
   const config = { ...Object.fromEntries(type.fields.map((f) => [f.key, f.default])), ...node.config };
   const idTaken = id !== node.id && (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(id) || definition.nodes.some((n) => n.id === id));
-  const results = resultsOf(node, text);
+  const results = resultsOf(node, text, labelsOf(definition).steps[node.id]?.output ?? {});
   const general = own.filter((i) => !i.field && i.code !== 'output_open');
   return (
     <div className="config">
@@ -121,9 +121,15 @@ export function ConfigPanel(props: Props) {
         {type.fields.filter((f) => isShown(f, config)).map((f) => {
           const wrong = own.find((i) => i.field === f.key);
           return <ConfigInput key={f.key} field={f} node={node} definition={definition} value={config[f.key]} choices={choices} childInputs={child ? inputsOf(child.definition).map((x) => x.name) : []} error={wrong && issueText(wrong, definition)}
-            onChange={(v) => {
+            onChange={(v, labels) => {
               const { [f.key]: _old, ...rest } = node.config;
-              change(changeNode(definition, node.id, { config: v === undefined ? rest : { ...node.config, [f.key]: v } }), `${node.id}.${f.key}`);
+              const next: Record<string, unknown> = v === undefined ? rest : { ...node.config, [f.key]: v };
+              // The labels of the values are a setting of their own, which is there only when some have been given.
+              if (labels && type.fields.some((x) => x.kind === 'labels')) {
+                delete next.labels;
+                if (Object.keys(labels).length > 0) next.labels = labels;
+              }
+              change(changeNode(definition, node.id, { config: next }), `${node.id}.${f.key}`);
             }} />;
         })}
         <Connections {...props} />

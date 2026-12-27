@@ -1,4 +1,4 @@
-import type { Definition, Variable } from '@awt/shared';
+import { MAX_LABEL, type Definition, type Variable } from '@awt/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api/client.ts';
@@ -52,6 +52,10 @@ export function VariablesPanel({ definition, readOnly, change }: { definition: D
         <div key={i} className="rows__row">
           <div className="rows__fields">
             <input aria-label={`${t('common.name')} ${i + 1}`} placeholder={t('common.name')} className="mono" value={v.name} onChange={(e) => set(list.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)), `var${i}.name`)} />
+            <input aria-label={`${t('editor.label')} ${i + 1}`} placeholder={t('editor.label')} maxLength={MAX_LABEL} value={v.label ?? ''} onChange={(e) => {
+              const { label: _old, ...rest } = v;
+              set(list.map((x, k) => (k === i ? (e.target.value ? { ...rest, label: e.target.value } : rest) : x)), `var${i}.label`);
+            }} />
             <VariableValue variable={v} n={i + 1} onChange={(value) => set(list.map((x, k) => (k === i ? { ...x, value } : x)), `var${i}.value`)} />
           </div>
           <button type="button" className="icon-btn" aria-label={t('editor.removeRow', { n: i + 1 })} onClick={() => set(list.filter((_, k) => k !== i))}><Trash2 size={15} aria-hidden="true" /></button>

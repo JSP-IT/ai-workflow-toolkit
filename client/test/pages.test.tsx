@@ -1,5 +1,5 @@
 import { emptyDefinition, type Definition, type Role } from '@awt/shared';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -12,6 +12,7 @@ import { ValueView } from '../src/components/ui.tsx';
 import { Library } from '../src/editor/Library.tsx';
 import { I18nProvider, useI18n } from '../src/i18n/index.tsx';
 import { Approvals, parseLike } from '../src/pages/Approvals.tsx';
+import { Dashboard } from '../src/pages/Dashboard.tsx';
 import { ThemeProvider } from '../src/theme.tsx';
 
 interface Call { method: string; path: string; body: unknown; headers: Record<string, string> }
@@ -73,9 +74,9 @@ describe('approvals', () => {
     id: 'a1', runId: 'r1', kind: 'approval', title: 'Invoice 7', instructions: 'Check it.', data: { supplier: 'Paper Ltd', total: 12.5, paid: false, rows: [{ n: 1 }] }, editable: true, role: 'operator', status: 'pending',
     mayDecide: true, workflow: 'Invoices', step: 'Approve', createdAt: '2026-12-01T10:00:00Z', dueAt: null, decidedAt: null, decidedBy: null, comment: '',
   };
-  const open = (a: object, routes: Record<string, unknown> = {}) => {
-    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /approvals': { items: [a], next: null }, 'GET /approvals/a1': a, 'POST /approvals/a1/decide': {}, ...routes });
-    show(<MemoryRouter initialEntries={['/approvals/a1']}><Routes><Route path="/approvals/:id?" element={<Approvals />} /></Routes></MemoryRouter>);
+  const open = (a: object, routes: Record<string, unknown> = {}, locale: 'en' | 'fi' = 'en') => {
+    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me('admin', locale), 'GET /approvals': { items: [a], next: null }, 'GET /approvals/a1': a, 'POST /approvals/a1/decide': {}, ...routes });
+    show(<MemoryRouter initialEntries={['/approvals/a1']}><Routes><Route path="/approvals/:id?" element={<Approvals />} /></Routes></MemoryRouter>, locale);
     return calls;
   };
 
@@ -88,6 +89,34 @@ describe('approvals', () => {
     await userEvent.type(screen.getByLabelText(/comment/i), 'Fixed the sum');
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ decision: 'approved', comment: 'Fixed the sum', data: { supplier: 'Paper Ltd', total: 1234.5, paid: true, rows: [{ n: 1 }] } }));
+  });
+
+  it.each([
+    ['en', { supplier: 'Supplier', total: 'Total to pay', paid: 'Paid' }, 'Approve'],
+    ['fi', { supplier: 'Toimittaja', total: 'Maksettava yhteensä', paid: 'Maksettu' }, 'Hyväksy'],
+  ] as const)('shows the labels of the workflow in %s, and sends the names', async (locale, labels, approve) => {
+    const calls = open({ ...approval, labels }, {}, locale);
+    await userEvent.type(await screen.findByLabelText(labels.supplier), ' 2');
+    for (const [name, label] of Object.entries(labels)) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+      expect(screen.queryByLabelText(name)).toBeNull();
+    }
+    // This one has no label, so its name is shown.
+    expect(screen.getByLabelText('rows')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: approve }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ data: { supplier: 'Paper Ltd 2', total: 12.5 } }));
+  });
+
+  it('shows labels also when the values cannot be changed, and words for what a connection asks to do', async () => {
+    const first = open({ ...approval, editable: false, labels: { total: 'Maksettava yhteensä', 'rows.n': 'Rivi' } }, {}, 'fi');
+    expect(await screen.findByText('Maksettava yhteensä')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Rivi' })).toBeInTheDocument();
+    expect(first.length).toBeGreaterThan(0);
+    cleanup();
+    open({ ...approval, kind: 'action', editable: false, data: { connection: 'Kauppa', method: 'POST', url: 'https://shop.example.com', body: { method: 'card' } }, labels: {} }, {}, 'fi');
+    for (const word of ['Yhteys', 'Metodi', 'Osoite', 'Sisältö']) expect(await screen.findByText(word)).toBeInTheDocument();
+    // Inside the content the names belong to the receiver.
+    expect(screen.getByText('method')).toBeInTheDocument();
   });
 
   it('does not send broken structured values, and sends no data with a rejection', async () => {
@@ -134,6 +163,17 @@ describe('starting a run', () => {
     await userEvent.click(go);
     await waitFor(() => expect(started).toHaveBeenCalledWith('r9'));
     expect(calls.at(-1)!.body).toEqual({ input: { amount: '2.5' }, draft: false, dryRun: true });
+  });
+});
+
+describe('the dashboard', () => {
+  it.each([['en', 'Mock AI (no language model)'], ['fi', 'Mallitekoäly (ei kielimallia)']] as const)('names the kind of the provider in the language of the page (%s)', async (locale, name) => {
+    const none = { active: 0, waiting: 0, paused: 0, pendingApprovals: 0, succeeded: 0, failed: 0, cancelled: 0, averageSeconds: null, tokensIn: 5, tokensOut: 5, cost: null, publishedWorkflows: 0, daily: [], failedSteps: [], agents: [], workflows: [] };
+    server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me('admin', locale), 'GET /dashboard': { ...none, providers: [{ provider: 'mock', model: 'mock-1', steps: 2, tokens: 10, cost: null }] } });
+    show(<MemoryRouter><Dashboard /></MemoryRouter>, locale);
+    const row = (await screen.findByRole('rowheader', { name: 'mock-1' })).closest('tr')!;
+    expect(within(row).getByText(name)).toBeInTheDocument();
+    expect(within(row).queryByText('mock')).toBeNull();
   });
 });
 

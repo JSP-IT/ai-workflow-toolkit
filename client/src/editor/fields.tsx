@@ -1,5 +1,6 @@
 import {
-  AI_KINDS, DEFAULT_CONNECTION, FUNCTIONS, INPUT_TYPES, LIST_FUNCTIONS, ancestorsOf, casesOf, inputsOf, nodeType, type Case, type ConfigField, type Definition, type InputField, type InputType, type WorkflowNode,
+  AI_KINDS, DEFAULT_CONNECTION, FUNCTIONS, INPUT_TYPES, LIST_FUNCTIONS, MAX_LABEL, ancestorsOf, casesOf, inputsOf, labelAt, labelsOf, nameOf, nodeType,
+  type Case, type ConfigField, type Definition, type InputField, type InputType, type Labels, type WorkflowNode,
 } from '@awt/shared';
 import { Braces, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -75,26 +76,27 @@ interface Suggestion { path: string; label: string }
 /** What an expression of this step can use: the inputs, the variables and the results of the steps before it. */
 export function suggestions(definition: Definition, node: WorkflowNode, text: (x: { en: string; fi: string }) => string): { inputs: Suggestion[]; variables: Suggestion[]; steps: { name: string; items: Suggestion[] }[]; item: boolean } {
   const before = ancestorsOf(definition).get(node.id) ?? new Set<string>();
+  const labels = labelsOf(definition);
   return {
     inputs: inputsOf(definition).filter((i) => i.name).map((i) => ({ path: `input.${i.name}`, label: i.label || i.name })),
-    variables: definition.variables.filter((v) => v.name).map((v) => ({ path: `vars.${v.name}`, label: v.name })),
+    variables: definition.variables.filter((v) => v.name).map((v) => ({ path: `vars.${v.name}`, label: v.label || v.name })),
     steps: definition.nodes
       .filter((n) => before.has(n.id) && n.type !== 'start')
-      .map((n) => ({ name: n.name, items: resultsOf(n, text) }))
+      .map((n) => ({ name: n.name, items: resultsOf(n, text, labels.steps[n.id]?.output ?? {}) }))
       .filter((s) => s.items.length > 0),
     item: !!node.settings?.forEach,
   };
 }
 
 /** The results of one step, with the fields that its settings name. */
-export function resultsOf(n: WorkflowNode, text: (x: { en: string; fi: string }) => string): Suggestion[] {
+export function resultsOf(n: WorkflowNode, text: (x: { en: string; fi: string }) => string, labels: Labels): Suggestion[] {
   const root = `steps.${n.id}`;
-  if (n.settings?.forEach) return [{ path: `${root}.items`, label: 'items' }, { path: `${root}.count`, label: 'count' }];
+  if (n.settings?.forEach) return (['items', 'count'] as const).map((k) => ({ path: `${root}.${k}`, label: text(nameOf(n.type, 'output', k, true)!) }));
   const known = (nodeType(n.type)?.results ?? []).map((r) => ({ path: `${root}.${r.key}`, label: text(r.label) }));
   const more: Suggestion[] = [];
   const named = (v: unknown, at: string) => {
     const names = Array.isArray(v) ? v.map((x) => String((x as { name?: unknown }).name ?? '')) : v && typeof v === 'object' ? Object.keys(v) : [];
-    for (const k of names) if (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(k)) more.push({ path: `${at}.${k}`, label: k });
+    for (const k of names) if (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(k)) more.push({ path: `${at}.${k}`, label: labelAt(labels, `${at}.${k}`.slice(root.length + 1), k) });
   };
   if (n.type === 'data.transform') named(n.config.values, root);
   if (n.type === 'ai.extract') named(n.config.fields, `${root}.data`);
@@ -194,20 +196,28 @@ function Rows<T>({ label, hint, items, onChange, make, row }: { label: string; h
   );
 }
 
+const stringsOf = (v: unknown): Record<string, string> => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter((x): x is [string, string] => typeof x[1] === 'string')) : {});
 const asText = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
-type Pair = { key: string; value: unknown };
+type Pair = { key: string; value: unknown; label?: string };
 const toObject = (pairs: Pair[]) => Object.fromEntries(pairs.filter((p) => p.key !== '').map((p) => [p.key, p.value]));
 
-/** Names with a value each. The rows are kept here while two of them have the same name or one has none yet. */
-export function ValuesField({ label, hint, value, onChange, source, suggested = [] }: { label: string; hint?: string | undefined; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; source: ReturnType<typeof suggestions>; suggested?: string[] }) {
+/**
+ * Names with a value each. The rows are kept here while two of them have the same name or one has none yet. With "labels",
+ * each row also has what people see instead of the name; "inherited" has the labels that come with the values.
+ */
+export function ValuesField({ label, hint, value, labels, inherited, onChange, source, suggested = [] }: {
+  label: string; hint?: string | undefined; value: Record<string, unknown>; labels?: Record<string, string> | undefined; inherited?: Labels | undefined; onChange: (v: Record<string, unknown>, labels: Record<string, string>) => void; source: ReturnType<typeof suggestions>; suggested?: string[];
+}) {
   const { t } = useI18n();
-  const now = JSON.stringify(value);
+  const now = JSON.stringify([value, labels ?? {}]);
   const [kept, setKept] = useState<{ pairs: Pair[]; for: string } | null>(null);
-  const pairs = kept && kept.for === now ? kept.pairs : Object.entries(value).map(([key, v]) => ({ key, value: v }));
+  const pairs = kept && kept.for === now ? kept.pairs : Object.entries(value).map(([key, v]): Pair => ({ key, value: v, label: labelAt(labels, key, '') }));
   const set = (next: Pair[]) => {
     const object = toObject(next);
-    setKept({ pairs: next, for: JSON.stringify(object) });
-    if (JSON.stringify(object) !== now) onChange(object);
+    const named = Object.fromEntries(next.filter((p) => p.key !== '' && p.label).map((p) => [p.key, p.label!]));
+    const after = JSON.stringify([object, named]);
+    setKept({ pairs: next, for: after });
+    if (after !== now) onChange(object, named);
   };
   const missing = suggested.filter((s) => !pairs.some((p) => p.key === s));
   return (
@@ -215,6 +225,7 @@ export function ValuesField({ label, hint, value, onChange, source, suggested = 
       <Rows label={label} hint={hint} items={pairs} onChange={set} make={() => ({ key: '', value: '' })} row={(p, change, i) => (
         <>
           <input aria-label={`${t('common.name')} ${i + 1}`} placeholder={t('common.name')} className="mono" value={p.key} onChange={(e) => change({ ...p, key: e.target.value })} />
+          {labels && <input aria-label={`${t('editor.label')}: ${p.key || i + 1}`} placeholder={p.key && inherited && Object.hasOwn(inherited, p.key) ? t('editor.labelFrom', { label: inherited[p.key]! }) : t('editor.label')} maxLength={MAX_LABEL} value={p.label ?? ''} onChange={(e) => change({ ...p, label: e.target.value })} />}
           <ExpressionInput kind="template" label={`${t('editor.value')}: ${p.key || i + 1}`} value={asText(p.value)} source={source} onChange={(v) => change({ ...p, value: v })} />
         </>
       )} />
@@ -223,13 +234,19 @@ export function ValuesField({ label, hint, value, onChange, source, suggested = 
   );
 }
 
+/** An input without a label is shown by its name. Here the label is empty then, so that it does not stay behind when the name changes. */
+const withOwnLabels = (inputs: InputField[], given: unknown): InputField[] => {
+  const raw = (Array.isArray(given) ? given : []).filter((x): x is { label?: unknown } => !!x && typeof x === 'object' && !Array.isArray(x));
+  return inputs.map((f, i) => ({ ...f, label: typeof raw[i]?.label === 'string' ? raw[i].label : '' }));
+};
+
 export function InputsField({ label, value, onChange }: { label: string; value: InputField[]; onChange: (v: InputField[]) => void }) {
   const { t } = useI18n();
   return (
     <Rows label={label} items={value} onChange={onChange} make={(): InputField => ({ name: `input${value.length + 1}`, label: '', type: 'text', required: true })} row={(f, set, i) => (
       <>
         <input aria-label={`${t('common.name')} ${i + 1}`} placeholder={t('common.name')} className="mono" value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} />
-        <input aria-label={`${t('editor.label')} ${i + 1}`} placeholder={t('editor.label')} value={f.label ?? ''} onChange={(e) => set({ ...f, label: e.target.value })} />
+        <input aria-label={`${t('editor.label')} ${i + 1}`} placeholder={t('editor.label')} maxLength={MAX_LABEL} value={f.label ?? ''} onChange={(e) => set({ ...f, label: e.target.value })} />
         <select aria-label={`${t('editor.type')} ${i + 1}`} value={f.type} onChange={(e) => {
           const { default: _old, ...rest } = f;
           set({ ...rest, type: e.target.value as InputType });
@@ -246,11 +263,11 @@ export function InputsField({ label, value, onChange }: { label: string; value: 
   );
 }
 
-interface Extracted { name: string; type: string; required?: boolean; description?: string }
+interface Extracted { name: string; label?: string; type: string; required?: boolean; description?: string }
 
 /** The editor of one setting, by its kind. */
 export function ConfigInput({ field, node, definition, value, onChange, choices, error, childInputs = [] }: {
-  field: ConfigField; node: WorkflowNode; definition: Definition; value: unknown; onChange: (v: unknown) => void; choices: Choices | null; error?: string | undefined;
+  field: ConfigField; node: WorkflowNode; definition: Definition; value: unknown; onChange: (v: unknown, labels?: Record<string, string>) => void; choices: Choices | null; error?: string | undefined;
   /** The names of the inputs of the workflow that this step runs. */
   childInputs?: string[];
 }) {
@@ -291,14 +308,19 @@ export function ConfigInput({ field, node, definition, value, onChange, choices,
     case 'json':
       return <JsonField label={label} hint={hint} value={value} onChange={onChange} />;
     case 'inputs':
-      return <InputsField label={label} value={inputsOf(definition)} onChange={onChange} />;
+      return <InputsField label={label} value={withOwnLabels(inputsOf(definition), value)} onChange={onChange} />;
     case 'values': {
       const tool = node.type === 'mcp.tool' ? choices?.servers.flatMap((s) => s.tools).find((x) => x.id === node.config.toolId) : undefined;
       const agent = node.type === 'ai.agent' ? choices?.agents.find((a) => a.id === node.config.agentId) : undefined;
       const properties = (tool?.inputSchema.properties ?? agent?.definition.inputSchema?.properties) as object | undefined;
       const suggested = node.type === 'data.variables' ? definition.variables.map((v) => v.name).filter(Boolean) : properties ? Object.keys(properties) : childInputs;
-      return <ValuesField label={label} hint={hint} source={source} suggested={suggested} value={value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}} onChange={onChange} />;
+      const labels = nodeType(node.type)?.fields.some((f) => f.kind === 'labels') ? stringsOf(node.config.labels) : undefined;
+      const without = labels && labelsOf({ ...definition, nodes: definition.nodes.map((n) => (n.id === node.id ? { ...n, config: { ...n.config, labels: {} } } : n)) }).steps[node.id];
+      return <ValuesField label={label} hint={hint} source={source} suggested={suggested} labels={labels} inherited={without && (node.type === 'human.approval' ? without.input : without.output)} value={value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}} onChange={onChange} />;
     }
+    case 'labels':
+      // Edited in the rows of the values.
+      return null;
     case 'cases':
       return (
         <Rows<Case> label={label} hint={hint} items={casesOf(value)} onChange={onChange} make={() => {
@@ -318,6 +340,10 @@ export function ConfigInput({ field, node, definition, value, onChange, choices,
         <Rows<Extracted> label={label} hint={hint} items={Array.isArray(value) ? (value as Extracted[]) : []} onChange={onChange} make={() => ({ name: '', type: 'text', required: true, description: '' })} row={(f, set, i) => (
           <>
             <input aria-label={`${t('common.name')} ${i + 1}`} placeholder={t('common.name')} className="mono" value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} />
+            <input aria-label={`${t('editor.label')} ${i + 1}`} placeholder={t('editor.label')} maxLength={MAX_LABEL} value={f.label ?? ''} onChange={(e) => {
+              const { label: _old, ...rest } = f;
+              set(e.target.value ? { ...rest, label: e.target.value } : rest);
+            }} />
             <select aria-label={`${t('editor.type')} ${i + 1}`} value={f.type} onChange={(e) => set({ ...f, type: e.target.value })}>{(['text', 'number', 'date', 'boolean', 'list'] as const).map((x) => <option key={x} value={x}>{t(`input.${x}`)}</option>)}</select>
             <input aria-label={`${t('common.description')} ${i + 1}`} placeholder={t('editor.fieldHint')} value={f.description ?? ''} onChange={(e) => set({ ...f, description: e.target.value })} />
             <Check label={t('editor.required')} checked={f.required !== false} onChange={(required) => set({ ...f, required })} />

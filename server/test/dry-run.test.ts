@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { many, one } from '../src/db/database.ts';
-import { flow, node, outside, publish, runNow, start, statuses, step, world, type Org, type World } from './helpers.ts';
+import { flow, node, outside, publish, rawNames, runNow, start, statuses, step, world, type Org, type World } from './helpers.ts';
 
 // Everything outside is on 127.0.0.1, which the settings allow, so a request would really arrive if one were sent.
 const w: World = await world();
@@ -58,6 +58,8 @@ describe('a dry run', () => {
     expect(step(run, 'ai')).toMatchObject({ provider: 'mock' });
     expect(step(run, 'post').output).toMatchObject({ simulated: true, request: { method: 'POST', body: { a: 1 } } });
     expect(step(run, 'ask').output).toMatchObject({ decision: 'approved', simulated: true });
+    // Only the names in the bodies, which belong to the receiver, have no words of the application.
+    expect(rawNames(run)).toEqual(['hook input: body.a', 'hook output: request.body.a', 'post input: body.a', 'post output: request.body.a']);
     const inner = await one<{ dry_run: boolean }>(w.db, 'SELECT dry_run FROM runs WHERE parent_run_id = $1', [run.id]);
     expect(inner!.dry_run).toBe(true);
   });

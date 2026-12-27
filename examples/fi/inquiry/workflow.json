@@ -138,6 +138,11 @@
             "topic": "{{ steps.topic.label }}",
             "answer": "{{ steps.review.text }}",
             "draft": "{{ steps.email.document }}"
+          },
+          "labels": {
+            "topic": "Aihe",
+            "answer": "Vastaus",
+            "draft": "Sähköpostiluonnos"
           }
         }
       }

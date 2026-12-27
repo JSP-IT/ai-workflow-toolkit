@@ -170,8 +170,8 @@ export function Dashboard() {
                 <tbody>
                   {d.providers.map((p) => (
                     <tr key={p.provider + p.model}>
-                      <th scope="row">{p.model || '–'}</th>
-                      <td>{p.provider}</td>
+                      <th scope="row" className="nowrap">{p.model || '–'}</th>
+                      <td>{t(`kind.${p.provider}`)}</td>
                       <td className="num">{number(p.steps)}</td>
                       <td className="num">{number(p.tokens)}</td>
                       <td className="num">{p.cost === null ? '–' : number(p.cost, 2)}</td>

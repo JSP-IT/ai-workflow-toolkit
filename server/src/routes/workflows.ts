@@ -14,7 +14,9 @@ import { randomBytes } from 'node:crypto';
 const name = z.string().trim().min(1).max(120);
 const description = z.string().max(2000);
 const tags = z.array(z.string().trim().min(1).max(40)).max(20);
-const DefinitionBody = z.looseObject({ nodes: z.array(Anything), edges: z.array(Anything), variables: z.array(Anything).optional() }).describe('The nodes, edges and variables. See docs/workflow-format.md.');
+const Node = Anything.meta({ description: 'A step. "config" depends on the type, see docs/components.md. A field in config.inputs or config.fields can have a "label", which people see instead of the name. The steps data.transform, human.approval and flow.output have config.labels: an object from the name of a value to its label.' });
+const VariableItem = Anything.meta({ properties: { name: { type: 'string', description: 'The name in expressions' }, label: { type: 'string', maxLength: 200, description: 'What people see instead of the name. Optional' }, value: { description: 'The value at the start' } } });
+const DefinitionBody = z.looseObject({ nodes: z.array(Node), edges: z.array(Anything), variables: z.array(VariableItem).optional() }).describe('The nodes, edges and variables. See docs/workflow-format.md.');
 const IssueShape = z.object({ severity: z.enum(['error', 'warning']), code: z.string(), nodeId: z.string().optional(), edgeId: z.string().optional(), field: z.string().optional(), detail: z.string().optional() });
 const RequirementShape = z.object({ kind: z.enum(['connection', 'agent', 'workflow', 'collection', 'tool']), id: z.string().max(80), name: z.string().max(200) });
 const Summary = z.object({

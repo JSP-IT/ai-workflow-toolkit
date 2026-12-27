@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { many, one } from '../src/db/database.ts';
 import { addSampleData, SAMPLE_PASSWORD } from '../src/samples/sample-data.ts';
-import { world } from './helpers.ts';
+import { rawNames, world } from './helpers.ts';
 
 describe.each(['en', 'fi'] as const)('sample data in %s', (language) => {
   it('fills an empty database once with real runs of the mock provider', { timeout: 60_000 }, async () => {
@@ -17,5 +17,11 @@ describe.each(['en', 'fi'] as const)('sample data in %s', (language) => {
     expect((await one<{ n: number }>(w.db, "SELECT count(*)::int AS n FROM steps WHERE provider <> 'mock'"))!.n).toBe(0);
     const login = await w.anonymous('POST', '/auth/login', { email: 'aino@example.com', password: SAMPLE_PASSWORD });
     expect(login.status).toBe(200);
+    const as: Record<string, string> = { cookie: String(login.headers['set-cookie']).split(';')[0]! };
+    for (const { id } of await many<{ id: string }>(w.db, 'SELECT DISTINCT ON (workflow_id, status) id FROM runs')) {
+      const run = await w.anonymous('GET', `/runs/${id}`, undefined, as);
+      expect(run.status).toBe(200);
+      expect(rawNames(run.body)).toEqual([]);
+    }
   });
 });

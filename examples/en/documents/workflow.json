@@ -109,6 +109,10 @@
           "values": {
             "summary": "{{ steps.all.text }}",
             "report": "{{ steps.report.document }}"
+          },
+          "labels": {
+            "summary": "Summary",
+            "report": "Report"
           }
         }
       }

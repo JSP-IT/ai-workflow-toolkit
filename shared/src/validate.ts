@@ -19,6 +19,7 @@ export type IssueCode =
   | 'option'
   | 'range'
   | 'value_type'
+  | 'label'
   | 'expression'
   | 'unknown_name'
   | 'unknown_step'
@@ -54,6 +55,7 @@ export interface Resources {
 
 export const MAX_NODES = 200;
 const MAX_EDGES = 600;
+export const MAX_LABEL = 200;
 const ID = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const NAME = /^[\p{L}_][\p{L}\p{N}_]{0,59}$/u;
 const RESERVED = new Set(['__proto__', 'prototype', 'constructor']);
@@ -104,7 +106,7 @@ export function readDefinition(v: unknown): Definition | null {
   }
   const variables: Variable[] = [];
   for (const x of Array.isArray(v.variables) ? v.variables.slice(0, 100) : []) {
-    if (isObject(x) && typeof x.name === 'string') variables.push({ name: x.name.slice(0, 60), value: x.value ?? null });
+    if (isObject(x) && typeof x.name === 'string') variables.push({ name: x.name.slice(0, 60), ...(text(x.label, MAX_LABEL).trim() ? { label: text(x.label, MAX_LABEL) } : {}), value: x.value ?? null });
   }
   return { nodes, edges, variables };
 }
@@ -114,7 +116,7 @@ export function inputsOf(definition: Definition): InputField[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(isObject).map((i) => ({
     name: text(i.name, 60),
-    label: text(i.label, 200) || text(i.name, 60),
+    label: text(i.label, MAX_LABEL) || text(i.name, 60),
     type: INPUT_TYPES.includes(i.type as InputField['type']) ? (i.type as InputField['type']) : 'text',
     required: i.required === true,
     ...(i.default === undefined || i.default === null || i.default === '' ? {} : { default: i.default }),
@@ -142,6 +144,9 @@ export function ancestorsOf(definition: Definition): Map<string, Set<string>> {
 
 const isEmpty = (v: unknown): boolean =>
   v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0) || (isObject(v) && Object.keys(v).length === 0);
+
+/** A label is optional. When there is one, it is a short text. */
+const isLabel = (v: unknown): boolean => v === undefined || (typeof v === 'string' && v.length <= MAX_LABEL);
 
 /** Whether the field is in use, given the other fields. */
 export function isShown(field: ConfigField, config: Record<string, unknown>): boolean {
@@ -272,6 +277,10 @@ export function validateDefinition(definition: Definition, resources?: Resources
             }
           }
           break;
+        case 'labels':
+          if (!isObject(value)) wrong();
+          else for (const [name, label] of Object.entries(value)) if (RESERVED.has(name) || !isLabel(label)) add('error', 'label', { nodeId: n.id, field: f.key, detail: name });
+          break;
         case 'cases': {
           const cases = casesOf(value);
           if (!Array.isArray(value) || cases.length !== value.length) wrong();
@@ -285,6 +294,7 @@ export function validateDefinition(definition: Definition, resources?: Resources
         case 'fields':
           if (!Array.isArray(value)) wrong();
           else {
+            for (const x of value) if (isObject(x) && !isLabel(x.label)) add('error', 'label', { nodeId: n.id, field: f.key, detail: String(x.name) });
             for (const x of value) if (!isObject(x) || !NAME.test(String(x.name)) || RESERVED.has(String(x.name))) add('error', 'value_type', { nodeId: n.id, field: f.key, detail: isObject(x) ? String(x.name) : '' });
           }
           break;
@@ -309,6 +319,7 @@ export function validateDefinition(definition: Definition, resources?: Resources
           break;
         case 'inputs':
           if (!Array.isArray(value)) wrong();
+          else for (const x of value) if (isObject(x) && !isLabel(x.label)) add('error', 'label', { nodeId: n.id, field: f.key, detail: String(x.name) });
           break;
         default:
           if (typeof value !== 'string') wrong();

@@ -4,8 +4,9 @@ import { Link } from 'react-router';
 import { api, ApiError, download, qs } from '../api/client.ts';
 import type { List, McpServer, McpTool, ToolCall } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
+import { ToolCallValues, useToolName } from '../components/ToolCall.tsx';
 import { Status } from '../components/status.tsx';
-import { Card, Check, Confirm, Empty, ErrorNotice, Field, Loading, Modal, PageHeader, Tabs, useAction, useLoader, ValueView } from '../components/ui.tsx';
+import { Card, Check, Confirm, Empty, ErrorNotice, Field, Loading, Modal, PageHeader, Tabs, useAction, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
 function ServerForm({ server, onSaved, onClose }: { server: McpServer | null; onSaved: () => Promise<unknown>; onClose: () => void }) {
@@ -70,6 +71,7 @@ function ToolRow({ tool, change }: { tool: McpTool; change: (id: string, body: P
 }
 
 function History() {
+  const toolName = useToolName();
   const { t, dateTime } = useI18n();
   const [status, setStatus] = useState('');
   const [limit, setLimit] = useState(50);
@@ -88,9 +90,8 @@ function History() {
         {data?.items.map((c) => (
           <li key={c.id}>
             <details>
-              <summary><Status status={c.status} small /> <strong>{c.tool}</strong> <span className="muted">{c.agent ? `${c.agent} · ` : ''}{c.workflow} · {dateTime(c.at)}</span></summary>
-              <h3>{t('tools.arguments')}</h3><ValueView value={c.arguments} />
-              <h3>{t('tools.result')}</h3><ValueView value={c.result} />
+              <summary><Status status={c.status} small /> <strong>{toolName(c.tool)}</strong> <span className="muted">{c.agent ? `${c.agent} · ` : ''}{c.workflow} · {dateTime(c.at)}</span></summary>
+              <ToolCallValues call={c} />
               <Link to={`/runs/${c.runId}`}>{t('approvals.openRun')}</Link>
             </details>
           </li>

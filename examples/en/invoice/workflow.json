@@ -54,48 +54,56 @@
           "fields": [
             {
               "name": "supplier",
+              "label": "Supplier",
               "type": "text",
               "required": true,
               "description": "Supplier, Seller"
             },
             {
               "name": "invoiceNumber",
+              "label": "Invoice number",
               "type": "text",
               "required": true,
               "description": "Invoice number"
             },
             {
               "name": "invoiceDate",
+              "label": "Invoice date",
               "type": "date",
               "required": true,
               "description": "Invoice date"
             },
             {
               "name": "dueDate",
+              "label": "Due date",
               "type": "date",
               "required": true,
               "description": "Due date"
             },
             {
               "name": "net",
+              "label": "Total without VAT",
               "type": "number",
               "required": true,
               "description": "Total without VAT"
             },
             {
               "name": "vat",
+              "label": "VAT",
               "type": "number",
               "required": true,
               "description": "VAT"
             },
             {
               "name": "total",
+              "label": "Total to pay",
               "type": "number",
               "required": true,
               "description": "Total to pay"
             },
             {
               "name": "reference",
+              "label": "Payment reference",
               "type": "text",
               "required": false,
               "description": "Payment reference"
@@ -225,6 +233,10 @@
           "values": {
             "invoice": "{{ steps.approve.data ?? steps.fix.data }}",
             "file": "{{ steps.export.document }}"
+          },
+          "labels": {
+            "invoice": "Invoice",
+            "file": "CSV file"
           }
         }
       }

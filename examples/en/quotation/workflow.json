@@ -48,30 +48,35 @@
           "fields": [
             {
               "name": "customer",
+              "label": "Customer",
               "type": "text",
               "required": true,
               "description": "Customer, Company"
             },
             {
               "name": "work",
+              "label": "Work",
               "type": "text",
               "required": true,
               "description": "Work, Need"
             },
             {
               "name": "requirements",
+              "label": "Requirements",
               "type": "list",
               "required": false,
               "description": "Requirements"
             },
             {
               "name": "hours",
+              "label": "Estimated hours",
               "type": "number",
               "required": false,
               "description": "Estimated hours"
             },
             {
               "name": "deadline",
+              "label": "Wanted by",
               "type": "date",
               "required": false,
               "description": "Wanted by, Deadline"
@@ -95,6 +100,12 @@
             "net": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate, 2) }}",
             "vat": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * vars.vatRate / 100, 2) }}",
             "total": "{{ round(coalesce(steps.needs.data.hours, 8) * input.hourlyRate * (1 + vars.vatRate / 100), 2) }}"
+          },
+          "labels": {
+            "hours": "Estimated hours",
+            "net": "Price without VAT",
+            "vat": "VAT",
+            "total": "Total"
           }
         }
       },
@@ -136,7 +147,10 @@
           "role": "operator",
           "onTimeout": "reject",
           "title": "Quotation for {{ steps.needs.data.customer }}",
-          "instructions": "Check the description and the hours. Correct the values if needed."
+          "instructions": "Check the description and the hours. Correct the values if needed.",
+          "labels": {
+            "description": "Description of the work"
+          }
         }
       },
       {
@@ -165,6 +179,9 @@
           "values": {
             "total": "{{ steps.review.data.total }}",
             "quotation": "{{ steps.document.document }}"
+          },
+          "labels": {
+            "quotation": "Quotation"
           }
         }
       }
@@ -216,6 +233,7 @@
     "variables": [
       {
         "name": "vatRate",
+        "label": "VAT rate (%)",
         "value": 25.5
       }
     ]

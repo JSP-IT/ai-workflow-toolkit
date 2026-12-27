@@ -14,6 +14,7 @@ export type FieldKind =
   | 'strings'
   | 'fields'
   | 'values'
+  | 'labels'
   | 'cases'
   | 'json'
   | 'connection'
@@ -140,6 +141,8 @@ const DECISION = [
   { key: 'comment', label: t('Comment', 'Kommentti') },
   { key: 'decidedBy', label: t('Who decided', 'Kuka päätti') },
 ];
+/** What people see instead of the names in a field of the kind "values". The editor shows it in the rows of that field. */
+const labels: ConfigField = { key: 'labels', kind: 'labels', label: t('Labels of the fields', 'Kenttien nimet näytöllä') };
 const fileName: ConfigField = { key: 'fileName', kind: 'template', label: t('File name', 'Tiedoston nimi'), required: true };
 const DOCUMENT = [
   { key: 'document', label: t('The document', 'Asiakirja') },
@@ -415,7 +418,7 @@ export const NODE_TYPES: readonly NodeType[] = [
     icon: 'shuffle',
     label: t('Transform data', 'Muunna tiedot'),
     description: t('Builds new fields from earlier results with expressions.', 'Muodostaa aiemmista tuloksista uusia kenttiä lausekkeilla.'),
-    fields: [{ key: 'values', kind: 'values', label: t('Fields', 'Kentät'), required: true, default: {} }],
+    fields: [{ key: 'values', kind: 'values', label: t('Fields', 'Kentät'), required: true, default: {} }, labels],
     outputs: NEXT,
     results: [],
     keywords: 'json map',
@@ -552,7 +555,7 @@ export const NODE_TYPES: readonly NodeType[] = [
     icon: 'flag',
     label: t('Result', 'Tulos'),
     description: t('Sets the result of the workflow. Other workflows and the API get it.', 'Asettaa työnkulun tuloksen, jonka muut työnkulut ja rajapinta saavat.'),
-    fields: [{ key: 'values', kind: 'values', label: t('Fields of the result', 'Tuloksen kentät'), required: true, default: {} }],
+    fields: [{ key: 'values', kind: 'values', label: t('Fields of the result', 'Tuloksen kentät'), required: true, default: {} }, labels],
     outputs: [],
     results: [],
     keywords: 'end output loppu',
@@ -568,6 +571,7 @@ export const NODE_TYPES: readonly NodeType[] = [
       approvalFields[0]!,
       approvalFields[1]!,
       { key: 'data', kind: 'values', label: t('What to show', 'Mitä näytetään'), default: {} },
+      labels,
       { key: 'editable', kind: 'boolean', label: t('The approver may correct the values', 'Hyväksyjä saa korjata arvoja'), default: false },
       ...approvalFields.slice(2),
     ],

@@ -30,10 +30,42 @@ folder [examples/](../examples) has five of them in English and in Finnish, with
 - **`edges`**: `output` is the way out of the source step: `out` for most, `approved` and `rejected` for an approval,
   `true` and `false` for a condition, and `error` for the error branch.
 - **`variables`**: names with a starting value. The step *Set variables* changes them.
+  A variable can also have a `label`.
 - **`requires`**: the names of the connections, agents, workflows, collections and tools that the workflow uses. When the
   other installation has one with the same name, the import uses it. Otherwise it tells what you have to choose.
 
 Credentials, addresses and runs are never in the file. The connection `default` means the default AI connection.
+
+## Labels
+
+A field has a **name** and can have a **label**. The name is the key in the data: expressions, CSV and JSON files, the API and
+corrections of an approval use it, and a label never changes it. The label is what people see in the form that starts a run,
+in an approval and in the inputs, results and variables of a run. Without a label they see the name.
+
+| Where the field is defined | Where its label is |
+| --- | --- |
+| Inputs of the workflow | `label` of the input in `config.inputs` |
+| Fields that *Extract information* reads | `label` of the field in `config.fields` |
+| Values of *Transform data*, *Human approval* and *Result* | `config.labels`: an object from the name to the label |
+| Variables | `label` of the variable |
+
+```json
+{ "id": "read", "type": "ai.extract", "config": { "text": "{{ input.text }}",
+    "fields": [{ "name": "dueDate", "label": "Due date", "type": "date", "required": true, "description": "Due date" }] } }
+{ "id": "approve", "type": "human.approval", "config": { "title": "Approve the invoice",
+    "data": { "due": "{{ steps.read.data.dueDate }}", "fee": "{{ steps.read.data.net * 0.02 }}" },
+    "labels": { "fee": "Handling fee" } } }
+```
+
+A value that is passed on as it is keeps its label: `due` is shown as "Due date" above. This is so for a path, for `a ?? b`,
+`c ? a : b` and `coalesce(a, b)`, and for all fields inside the value. A calculated value, such as `fee`, needs a label of its
+own. A label in `config.labels` always comes first.
+
+- A label is a text of at most 200 characters. It is the same in both languages of the user interface: write it in the
+  language of those who use the workflow.
+- Labels belong to the version of the workflow. A new label does not change runs and approvals that have already started.
+- Labels are optional. A file without them works as before, and the `version` of the format is still 1.
+- The API gives them as `labels` next to the data of a run and of an approval. The key is a path, for example `data.dueDate`.
 
 ## Settings of every step
 

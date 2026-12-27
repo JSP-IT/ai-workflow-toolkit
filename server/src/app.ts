@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import { ZodError } from 'zod';
+import { OidcClient } from './auth/oidc.ts';
 import { resolveApiKey, resolveSession, SESSION_COOKIE } from './auth/sessions.ts';
 import type { Config } from './config.ts';
 import { one, type Db } from './db/database.ts';
@@ -14,10 +15,11 @@ import { HttpError, notFound, StepError } from './errors.ts';
 import { API, parseCookies, Routes, type AppContext, type Auth, type RouteSpec } from './http.ts';
 import { verifySignature } from './integrations/webhook.ts';
 import { openApi } from './openapi.ts';
-import { createOutbound, type Outbound } from './outbound.ts';
+import { createIssuerFetch, createOutbound, type Outbound } from './outbound.ts';
 import { accountRoutes } from './routes/account.ts';
 import { resourceRoutes } from './routes/resources.ts';
 import { runRoutes } from './routes/runs.ts';
+import { ssoRoutes } from './routes/sso.ts';
 import { workflowRoutes } from './routes/workflows.ts';
 import { sameText, SecretBox, sha256 } from './secrets.ts';
 import { secretContext } from './services/connections.ts';
@@ -71,7 +73,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     logger: deps.logTo ? { level: 'info', stream: deps.logTo } : false,
   });
   const engine = new Engine({ db, config, box, outbound, now, log: (level, message, data) => app.log[level](data ?? {}, message) });
-  const context: AppContext = { config, db, box, outbound, engine, now, setupCode: config.setupCode || randomBytes(9).toString('base64url') };
+  const issuer = config.oidc ? createIssuerFetch(config.oidc.issuer) : null;
+  if (issuer) app.addHook('onClose', () => issuer.close());
+  const context: AppContext = {
+    config, db, box, outbound, engine, now, setupCode: config.setupCode || randomBytes(9).toString('base64url'), oidc: config.oidc && issuer ? new OidcClient(config.oidc, issuer.fetch) : null,
+  };
   app.decorate('context', context);
 
   // The raw text of a webhook is needed for its signature, so JSON is read here.
@@ -94,7 +100,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.addHook('onRequest', async (request, reply) => {
     for (const [k, v] of Object.entries(HEADERS)) reply.header(k, v);
     if (config.cookieSecure) reply.header('Strict-Transport-Security', 'max-age=31536000');
-    if (request.url.startsWith('/api/') || request.url.startsWith('/hooks/')) reply.header('Cache-Control', 'no-store');
+    if (request.url.startsWith('/api/') || request.url.startsWith('/hooks/') || request.url.startsWith('/auth/')) reply.header('Cache-Control', 'no-store');
   });
   await app.register(rateLimit, { max: 1200, timeWindow: '1 minute', errorResponseBuilder: () => new HttpError(429, 'too_many_requests', 'Too many requests. Try again in a moment.') });
 
@@ -116,6 +122,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   const routes = new Routes(app, authenticate);
   accountRoutes(routes, context);
+  ssoRoutes(app, context);
   workflowRoutes(routes, context);
   await runRoutes(app, routes, context);
   resourceRoutes(routes, context);

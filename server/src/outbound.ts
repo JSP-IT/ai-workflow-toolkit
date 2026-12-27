@@ -96,6 +96,21 @@ function classify(err: unknown, signal?: AbortSignal): OutboundError {
   return new OutboundError('network', tls ? 'The secure connection failed' : 'The connection failed', !tls);
 }
 
+/**
+ * For the sign-in service. Its address is a setting of the server and nothing that a person types in, so it may be in a
+ * private network. Plain HTTP only when the setting itself has it.
+ */
+export function createIssuerFetch(issuer: string): { fetch: typeof globalThis.fetch; close: () => Promise<void> } {
+  const agent = new Agent({ connect: { timeout: 10_000 }, connections: 10, headersTimeout: 10_000, bodyTimeout: 10_000, maxResponseSize: 1024 * 1024 });
+  const secure = new URL(issuer).protocol === 'https:';
+  const fetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (secure ? url.protocol !== 'https:' : !['https:', 'http:'].includes(url.protocol)) throw new OutboundError('https_required', 'The sign-in service gave an address without https://');
+    return undiciFetch(url, { ...(init as UndiciInit), redirect: 'manual', dispatcher: agent });
+  }) as unknown as typeof globalThis.fetch;
+  return { fetch, close: () => agent.destroy() };
+}
+
 export function createOutbound(config: OutboundConfig, resolve: typeof dnsLookup = dnsLookup): Outbound {
   if (config.disabled) return refusingOutbound('disabled');
   const isPrivateHost = (host: string) => matches(host, config.privateHosts);

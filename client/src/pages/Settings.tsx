@@ -6,7 +6,7 @@ import { useAuth } from '../auth.tsx';
 import { Card, Confirm, ErrorNotice, Field, Flash, Loading, PageHeader, SearchBox, SecretOnce, Tabs, useAction, useFlash, useLoader, useSearch } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
-interface Person { id: string; name: string; email: string; role: Role; disabled: boolean }
+interface Person { id: string; name: string; email: string; role: Role; disabled: boolean; managed: boolean }
 interface Key { id: string; name: string; role: Role; createdAt: string; expiresAt: string | null; lastUsedAt: string | null }
 interface Entry { id: number; actor: string; action: string; target: string; at: string }
 
@@ -31,13 +31,13 @@ function You() {
           await refresh();
           flash(t('settings.saved'));
         }))}>
-          <Field label={t('auth.yourName')}>{(f) => <input {...f} required value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          <Field label={t('auth.yourName')} hint={me!.user.sso ? t('settings.nameFromSso') : undefined}>{(f) => <input {...f} required disabled={me!.user.sso} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
           <p className="muted">{me!.user.email} · {t(`role.${me!.organization!.role}`)}: {t(`role.${me!.organization!.role}.help`)}</p>
           <ErrorNotice error={profile.error} />
-          <button className="btn btn--primary" disabled={profile.busy}>{t('common.save')}</button>
+          {!me!.user.sso && <button className="btn btn--primary" disabled={profile.busy}>{t('common.save')}</button>}
         </form>
       </Card>
-      <Card title={t('settings.password')}>
+      {me!.user.password && <Card title={t('settings.password')}>
         <form onSubmit={submit(() => void password.run(async () => {
           await api.post('/me/password', p);
           setP({ current: '', password: '' });
@@ -48,7 +48,7 @@ function You() {
           <ErrorNotice error={password.error} />
           <button className="btn" disabled={password.busy}>{t('settings.password')}</button>
         </form>
-      </Card>
+      </Card>}
     </div>
   );
 }
@@ -92,6 +92,7 @@ function People() {
     <>
       <Card title={t('settings.people')}>
         <ErrorNotice error={change.error ?? error} />
+        {data?.some((p) => p.managed) && <p>{t('settings.managedHint')}</p>}
         {!data && !error && <Loading />}
         {data && (
           <div className="table-wrap" tabIndex={0} role="group" aria-label={t('settings.people')}>
@@ -105,7 +106,7 @@ function People() {
                     <td>{!manages ? t(`role.${p.role}`) : <select aria-label={`${t('settings.role')}: ${p.name}`} value={p.role} disabled={change.busy} onChange={(e) => void change.run(async () => {
                       await api.patch(`/members/${p.id}`, { role: e.target.value });
                       await reload();
-                    })}>{ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select>}</td>
+                    })}>{ROLES.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</select>} {p.managed && <span className="chip">{t('settings.managed')}</span>}</td>
                     {manages && <td className="num">{p.id !== me!.user.id && <button type="button" className="btn btn--small btn--quiet" aria-label={`${t('common.remove')}: ${p.name}`} onClick={() => setRemoving(p)}>{t('common.remove')}</button>}</td>}
                   </tr>
                 ))}
@@ -114,7 +115,7 @@ function People() {
           </div>
         )}
       </Card>
-      {manages && <Card title={t('settings.addPerson')} className="narrow">
+      {manages && me!.localLogin && <Card title={t('settings.addPerson')} className="narrow">
         <form onSubmit={submit(() => void add.run(async () => {
           await api.post('/members', v);
           setV(empty);

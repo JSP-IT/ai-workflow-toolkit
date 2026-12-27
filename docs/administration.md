@@ -14,11 +14,14 @@ People are added in **Settings**. A person has one role in each organisation:
 
 The **auditor** is for someone who checks how the application is used, such as an internal or external auditor. The role
 changes nothing: everyone can change only their own name, password and language. It does not see the hidden values of a run,
-cannot open documents and cannot be chosen to decide on an approval. The values of extra headers and of the query of an
-address are shown to an auditor as `•••`, because they may be secret. Do not write a secret into the path of an address.
+cannot open documents and cannot be chosen to decide on an approval. An auditor sees to which host each connection goes, but the
+rest of the address and the values of extra headers are shown as `•••`, because they may be secret.
 
 An approval can ask for a higher role than operator. The person who made the installation is also a **platform
 administrator** and can make new organisations. That gives no way into an organisation of others.
+
+With [single sign-on](single-sign-on.md) the sign-in service decides the roles. A role that is changed here lasts until the
+person signs in the next time.
 
 **API keys** belong to an organisation and have a role below administrator and an end date. A key is shown once. A key
 cannot decide on an approval: that takes a person.

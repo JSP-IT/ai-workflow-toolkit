@@ -1,6 +1,7 @@
 import { can, type Permission, type Role } from '@awt/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { OidcClient } from './auth/oidc.ts';
 import type { Config } from './config.ts';
 import type { Db, Queryable } from './db/database.ts';
 import type { Engine } from './engine/engine.ts';
@@ -33,6 +34,8 @@ export interface AppContext {
   engine: Engine;
   now: () => Date;
   setupCode: string;
+  /** The sign-in service, or null without single sign-on. */
+  oidc: OidcClient | null;
 }
 
 /**
@@ -141,6 +144,15 @@ export async function audit(db: Queryable, now: Date, auth: Pick<Auth, 'userId' 
     orgId, auth.name, auth.userId, action, (target.name ?? '').slice(0, 200), target.id ?? null, JSON.stringify(details), now,
   ]);
 }
+
+/** Says for a few minutes that the person has just signed out, so that the sign-in page does not sign in again by itself. */
+export const SIGNED_OUT_COOKIE = 'awt_signed_out';
+/** Says for a minute that this browser was already sent to the sign-in service, so that it does not go round and round. */
+export const TRIED_COOKIE = 'awt_sso_tried';
+
+/** SameSite=Lax: the browser sends the cookie also on the first page after a visit to the sign-in service, but never with a change that another site starts. */
+export const cookie = (config: Pick<Config, 'cookieSecure'>, name: string, value: string, seconds: number, path = '/'): string =>
+  `${name}=${value}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${seconds}${config.cookieSecure ? '; Secure' : ''}`;
 
 export function parseCookies(header: string | undefined): Record<string, string> {
   return Object.fromEntries(

@@ -2,6 +2,7 @@ import type { Role } from '@awt/shared';
 import { one, type Queryable } from '../db/database.ts';
 import type { Auth } from '../http.ts';
 import { newToken, sha256 } from '../secrets.ts';
+import type { EndedSession } from './oidc.ts';
 
 export const SESSION_COOKIE = 'awt_session';
 export const KEY_PREFIX = 'awt_';
@@ -11,15 +12,33 @@ export interface SessionPolicy {
   sessionMaxHours: number;
 }
 
+/** What a session that came from the sign-in service has more than others. */
+export interface SsoSession {
+  orgId: string;
+  /** The id of the session in the service, or empty. */
+  sid: string;
+  /** Encrypts the ID token for the session with this hash. */
+  seal: (tokenHash: string) => string;
+}
+
 /** Creates a session and returns its token. The database gets only the hash. */
-export async function createSession(db: Queryable, userId: string, policy: SessionPolicy, now: Date): Promise<string> {
+export async function createSession(db: Queryable, userId: string, policy: SessionPolicy, now: Date, sso?: SsoSession): Promise<string> {
   const token = newToken();
-  const org = await one<{ org_id: string }>(db, 'SELECT m.org_id FROM memberships m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = $1 ORDER BY o.name LIMIT 1', [userId]);
-  await db.query('INSERT INTO sessions (token_hash, user_id, org_id, created_at, last_seen_at, expires_at) VALUES ($1, $2, $3, $4, $4, $5)', [
-    sha256(token), userId, org?.org_id ?? null, now, new Date(now.getTime() + policy.sessionMaxHours * 3_600_000),
+  const hash = sha256(token);
+  const org = sso ? { org_id: sso.orgId } : await one<{ org_id: string }>(db, 'SELECT m.org_id FROM memberships m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = $1 ORDER BY o.name LIMIT 1', [userId]);
+  await db.query('INSERT INTO sessions (token_hash, user_id, org_id, created_at, last_seen_at, expires_at, oidc_id_token, oidc_session) VALUES ($1, $2, $3, $4, $4, $5, $6, $7)', [
+    hash, userId, org?.org_id ?? null, now, new Date(now.getTime() + policy.sessionMaxHours * 3_600_000), sso?.seal(hash) ?? null, sso?.sid || null,
   ]);
   await db.query('DELETE FROM sessions WHERE expires_at < $1', [now]);
   return token;
+}
+
+/** Ends the sessions that the sign-in service says have ended, and tells how many. A session that began with a password stays. */
+export async function endSsoSessions(db: Queryable, { sid, subject }: EndedSession): Promise<number> {
+  const { rowCount } = sid
+    ? await db.query('DELETE FROM sessions WHERE oidc_session = $1', [sid])
+    : await db.query('DELETE FROM sessions WHERE oidc_id_token IS NOT NULL AND user_id = (SELECT id FROM users WHERE oidc_subject = $1)', [subject]);
+  return rowCount ?? 0;
 }
 
 /** The person of a session. The account and the role are read on every request, so a change takes effect at once. */

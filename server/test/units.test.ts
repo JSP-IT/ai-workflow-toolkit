@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { hashPassword, verifyPassword } from '../src/auth/password.ts';
@@ -9,7 +12,7 @@ import { checkedMime, documentText, htmlToText, markdownToHtml, markdownToPdf, s
 import { splitPassages } from '../src/services/knowledge.ts';
 import { schemaErrors } from '../src/services/schema.ts';
 import { inlineCode } from '../../scripts/inline-code.ts';
-import { world } from './helpers.ts';
+import { cleanup, world } from './helpers.ts';
 
 /** The smallest Word file: a ZIP with one compressed entry. */
 function docx(xml: string): Buffer {
@@ -75,6 +78,37 @@ describe('settings', () => {
     expect(loadConfig({ ...good, SETUP_CODE: '' }).setupCode).toBe('');
     expect(() => loadConfig({ ...good, SETUP_CODE: 'too-short' })).toThrow(/SETUP_CODE must have 16 to 100 characters/);
     expect(() => loadConfig({ ...good, SETUP_CODE: 'too-short' })).not.toThrow(/too-short/);
+  });
+  it('takes single sign-on whole or not at all', () => {
+    const sso = { OIDC_ISSUER: 'https://auth.example.com/realms/firm', OIDC_CLIENT_ID: 'ai-workflow-toolkit', OIDC_CLIENT_SECRET: 'hush-hush', PUBLIC_URL: 'https://workflows.example.com/' };
+    expect(loadConfig(good)).toMatchObject({ oidc: null, localLogin: true, cookieSecure: false });
+    // Compose passes every setting on, also the empty ones. Without an issuer there must be a way in.
+    expect(loadConfig({ ...good, OIDC_ISSUER: '', OIDC_CLIENT_ID: '', OIDC_CLIENT_SECRET: '', OIDC_ORGANIZATION: '', AUTH_LOCAL_LOGIN: 'false' })).toMatchObject({ oidc: null, localLogin: true });
+    // The address of the application tells that the cookies need HTTPS.
+    expect(loadConfig({ ...good, ...sso, COOKIE_SECURE: 'false' })).toMatchObject({ oidc: { issuer: sso.OIDC_ISSUER, publicUrl: 'https://workflows.example.com', organization: '' }, localLogin: true, cookieSecure: true });
+    expect(loadConfig({ ...good, ...sso, AUTH_LOCAL_LOGIN: 'false' }).localLogin).toBe(false);
+    for (const name of ['OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'PUBLIC_URL']) expect(() => loadConfig({ ...good, ...sso, [name]: '' }), name).toThrow(new RegExp(`half set: OIDC_ISSUER also needs ${name}$`));
+    for (const name of ['OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_ORGANIZATION']) expect(() => loadConfig({ ...good, [name]: 'hush-hush' }), name).toThrow(new RegExp(`half set: ${name} without OIDC_ISSUER$`));
+    for (const PUBLIC_URL of ['workflows.example.com', 'ftp://example.com', 'https://example.com/workflows', 'https://a:b@example.com']) expect(() => loadConfig({ ...good, ...sso, PUBLIC_URL }), PUBLIC_URL).toThrow(/PUBLIC_URL must be an address without a path/);
+    expect(() => loadConfig({ ...good, ...sso, OIDC_ISSUER: 'auth.example.com' })).toThrow(/OIDC_ISSUER must be an address/);
+    const issuer = (OIDC_ISSUER: string, more = {}) => () => loadConfig({ ...good, ...sso, OIDC_ISSUER, ...more }).oidc?.issuer;
+    for (const ok of ['http://localhost:8080/realms/firm', 'http://auth.workbench.localhost/realms/firm']) expect(issuer(ok)()).toBe(ok);
+    for (const bad of ['http://auth.example.com', 'http://10.0.0.5', 'http://localhost.example.com', 'http://notlocalhost']) expect(issuer(bad), bad).toThrow(/OIDC_ISSUER must begin with https/);
+    expect(issuer('http://keycloak:8080/realms/firm', { OIDC_ALLOW_HTTP: 'true' })()).toBe('http://keycloak:8080/realms/firm');
+  });
+  it('reads secrets from files', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'awt-'));
+    cleanup(() => rm(dir, { recursive: true }));
+    const file = async (name: string, content: string) => {
+      await writeFile(join(dir, name), content);
+      return join(dir, name);
+    };
+    const { DATABASE_URL, SECRET_KEY } = good;
+    const files = { DATABASE_URL_FILE: await file('db', `${DATABASE_URL}\n`), SECRET_KEY_FILE: await file('key', `${SECRET_KEY}\n`), SETUP_CODE_FILE: await file('code', '0123456789abcdef\n'), OIDC_CLIENT_SECRET_FILE: await file('client', 'hush-hush\n') };
+    const sso = { OIDC_ISSUER: 'https://auth.example.com', OIDC_CLIENT_ID: 'x', OIDC_CLIENT_SECRET: '', PUBLIC_URL: 'https://workflows.example.com' };
+    expect(loadConfig({ ...files, ...sso })).toMatchObject({ databaseUrl: DATABASE_URL, secretKey: Buffer.from(SECRET_KEY, 'base64'), setupCode: '0123456789abcdef', oidc: { clientSecret: 'hush-hush' } });
+    expect(() => loadConfig({ ...good, SETUP_CODE: '0123456789abcdef', SETUP_CODE_FILE: files.SETUP_CODE_FILE })).toThrow(/SETUP_CODE and SETUP_CODE_FILE are both set/);
+    expect(() => loadConfig({ ...good, SETUP_CODE_FILE: join(dir, 'missing') })).toThrow(/SETUP_CODE_FILE cannot be read \(ENOENT\)/);
   });
 });
 

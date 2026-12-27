@@ -2,13 +2,32 @@ import { can, type Locale, type Permission } from '@awt/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, UNAUTHENTICATED_EVENT } from './api/client.ts';
 import type { Me } from './api/types.ts';
+import { browser } from './browser.ts';
 import { useI18n } from './i18n/index.tsx';
 import { onReturn, sharedPreferences, sharePreference } from './preferences.ts';
+
+/** How people sign in here. */
+export interface SignInWays {
+  setupRequired: boolean;
+  localLogin: boolean;
+  sso: { providerName: string } | null;
+  /** The page goes to the sign-in service by itself. */
+  auto: boolean;
+  signedOut: boolean;
+}
+
+/** The address that begins single sign-on and comes back to this page. */
+export function ssoAddress(locale: Locale): string {
+  const { pathname, search, hash } = window.location;
+  return `/auth/oidc/login?${new URLSearchParams({ next: pathname + search + hash, ui_locales: locale }).toString()}`;
+}
 
 interface Auth {
   /** loading: not known yet. failed: the server cannot be reached. */
   state: 'loading' | 'failed' | 'setup' | 'signed-out' | 'signed-in';
   me: Me | null;
+  /** Known when nobody is signed in. */
+  ways: SignInWays | null;
   expired: boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -23,8 +42,11 @@ const AuthContext = createContext<Auth | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Auth['state']>('loading');
   const [me, setMe] = useState<Me | null>(null);
+  const [ways, setWays] = useState<SignInWays | null>(null);
   const [expired, setExpired] = useState(false);
-  const { setLocale: setUiLocale } = useI18n();
+  const { locale, setLocale: setUiLocale } = useI18n();
+  const page = useRef(locale);
+  page.current = locale;
 
   // The language that the server has for this person. Null: nobody is signed in.
   const saved = useRef<Locale | null>(null);
@@ -34,10 +56,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void api.patch('/me', { locale: l }).catch(() => undefined);
   }, []);
 
+  /** Asked once each time when nobody is signed in: the answer tells only once that the page goes to the sign-in service. */
+  const showSignIn = useCallback(async () => {
+    saved.current = null;
+    try {
+      const w = await api.get<SignInWays>('/auth/status');
+      if (w.auto) return browser.go(ssoAddress(page.current));
+      setWays(w);
+      setMe(null);
+      setState(w.setupRequired ? 'setup' : 'signed-out');
+    } catch {
+      setState('failed');
+    }
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
-      const { setupRequired } = await api.get<{ setupRequired: boolean }>('/auth/status');
-      if (setupRequired) return setState('setup');
       const m = await api.get<Me>('/me');
       setMe(m);
       saved.current = m.user.locale;
@@ -47,11 +81,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setExpired(false);
       setState('signed-in');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return showSignIn();
       saved.current = null;
       setMe(null);
-      setState(err instanceof ApiError && err.status === 401 ? 'signed-out' : 'failed');
+      setState('failed');
     }
-  }, [setUiLocale, save]);
+  }, [setUiLocale, save, showSignIn]);
 
   useEffect(() => void refresh(), [refresh]);
   useEffect(() => onReturn(() => {
@@ -59,28 +94,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (language) save(language);
   }), [save]);
   useEffect(() => {
+    if (state !== 'signed-in') return;
+    // Several requests can fail at the same time.
     const ended = () => {
-      saved.current = null;
-      setState((s) => {
-        if (s === 'signed-in') setExpired(true);
-        return s === 'signed-in' ? 'signed-out' : s;
-      });
+      setExpired(true);
+      void showSignIn();
     };
-    window.addEventListener(UNAUTHENTICATED_EVENT, ended);
+    window.addEventListener(UNAUTHENTICATED_EVENT, ended, { once: true });
     return () => window.removeEventListener(UNAUTHENTICATED_EVENT, ended);
-  }, []);
+  }, [state, showSignIn]);
 
   const value = useMemo<Auth>(
     () => ({
       state,
       me,
+      ways,
       expired,
       refresh,
       signOut: async () => {
-        await api.post('/auth/logout');
-        saved.current = null;
-        setMe(null);
-        setState('signed-out');
+        const { url } = await api.post<{ url: string | null }>('/auth/logout');
+        // The sign-in service ends its session too, and sends the browser back here.
+        if (url) return browser.go(url);
+        setExpired(false);
+        await showSignIn();
       },
       setLocale: (l) => {
         setUiLocale(l);
@@ -90,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setOnboarding: async (o) => setMe(await api.patch<Me>('/me', { onboarding: o })),
       may: (p) => (me?.organization ? can(me.organization.role, p) : false),
     }),
-    [state, me, expired, refresh, save, setUiLocale],
+    [state, me, ways, expired, refresh, showSignIn, save, setUiLocale],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

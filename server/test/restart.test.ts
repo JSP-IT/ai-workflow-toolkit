@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { migrate } from '../src/db/database.ts';
 import { cleanup, emptyDatabase, flow, node, start } from './helpers.ts';
 
 /** The real server in a process of its own, over HTTP. Nothing is shared between two of them but the database. */
@@ -26,6 +27,7 @@ class Server {
   async stop(signal: 'SIGTERM' | 'SIGKILL'): Promise<number | null> {
     const child = this.child!;
     this.child = null;
+    if (child.exitCode !== null) return child.exitCode;
     const ended = new Promise<number | null>((resolve) => child.once('exit', resolve));
     child.kill(signal);
     return ended;
@@ -102,6 +104,24 @@ describe('a server that stops while a run waits for a person', () => {
     await server.call('POST', '/auth/setup', { code, organization: 'Firm', name: 'Admin', email: 'admin@example.com', password: 'a long password' });
     expect((await server.call('GET', '/me')).organization.role).toBe('admin');
     expect(server.said()).not.toContain('a-code-of-my-own');
+  });
+
+  it('does not start with single sign-on when it is not clear which organisation it is for', { timeout: 60_000 }, async () => {
+    const { url, db } = await emptyDatabase();
+    await migrate(db);
+    for (const name of ['One', 'Two']) await db.query('INSERT INTO organizations (name, created_at) VALUES ($1, now())', [name]);
+    const sso = { OIDC_ISSUER: 'https://auth.example.com', OIDC_CLIENT_ID: 'x', OIDC_CLIENT_SECRET: 'hush-hush', PUBLIC_URL: 'https://workflows.example.com' };
+    const unclear = new Server(url, sso);
+    cleanup(unclear.end);
+    void unclear.start().catch(() => undefined);
+    await unclear.wait(() => (/There are several organisations\. Set OIDC_ORGANIZATION/.test(unclear.said()) ? true : undefined));
+    expect(unclear.said()).not.toMatch(/listening|hush-hush/);
+    // The service does not have to be there when this server starts.
+    const clear = new Server(url, { ...sso, OIDC_ORGANIZATION: 'Two', AUTH_LOCAL_LOGIN: 'false' });
+    cleanup(clear.end);
+    await clear.start();
+    expect(await clear.call('GET', '/auth/status')).toMatchObject({ setupRequired: false, auto: true });
+    expect(clear.said()).not.toMatch(/setup code/);
   });
 
   it('finishes a step that a killed server left in the middle', { timeout: 90_000 }, async () => {

@@ -35,18 +35,15 @@ const asProblem = (err: unknown) => {
   throw err;
 };
 
-/** An address can carry a key in its query. Its names are enough for those who only look. */
-const withoutQuery = (address: string): string => {
-  if (!URL.canParse(address)) return address;
+/** The path and the query of an address can carry a key, as those of many webhooks do. The host tells where the data goes. */
+const hostOnly = (address: string): string => {
+  if (!URL.canParse(address)) return address && HIDDEN;
   const url = new URL(address);
-  if (!url.search && !url.username && !url.password) return address;
-  url.username = url.password = '';
-  for (const name of new Set(url.searchParams.keys())) url.searchParams.set(name, HIDDEN);
-  return url.href.replaceAll(encodeURIComponent(HIDDEN), HIDDEN);
+  return `${url.protocol}//${url.host}${url.pathname === '/' && !url.search ? '' : `/${HIDDEN}`}`;
 };
 const withoutSecrets = (config: Record<string, unknown>): Record<string, unknown> => ({
   ...config,
-  ...Object.fromEntries(['baseUrl', 'url'].filter((k) => typeof config[k] === 'string').map((k) => [k, withoutQuery(config[k] as string)])),
+  ...Object.fromEntries(['baseUrl', 'url'].filter((k) => typeof config[k] === 'string').map((k) => [k, hostOnly(config[k] as string)])),
   ...(config.headers ? { headers: Object.fromEntries(Object.keys(config.headers).map((k) => [k, HIDDEN])) } : {}),
 });
 
@@ -76,7 +73,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
   };
   routes.add({
     method: 'GET', path: '/connections', tag: 'Connections', access: 'view', summary: 'Connections, without their credentials', response: z.array(Connection),
-    description: 'Administrators see the settings. Auditors see them without the values of extra headers and of the query of an address, which may be secret. Others see the names and kinds.',
+    description: 'Administrators see the settings. Auditors see them with only the host of an address and without the values of extra headers, because the rest may be secret. Others see the names and kinds.',
     handler: async ({ auth }) => (await many<ConnectionRow>(db, 'SELECT * FROM connections WHERE org_id = $1 ORDER BY name', [auth.orgId])).map((r) => ({ ...shown(r), config: can(auth.role, 'admin') ? r.config : can(auth.role, 'inspect') ? withoutSecrets(r.config) : {} })),
   });
   routes.add({
@@ -263,7 +260,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
     method: 'GET', path: '/mcp/servers', tag: 'MCP', access: 'view', summary: 'MCP servers and their tools', response: z.array(Server),
     handler: async ({ auth }) => {
       const rows = await many<ServerRow>(db, 'SELECT * FROM mcp_servers WHERE org_id = $1 ORDER BY name', [auth.orgId]);
-      return Promise.all(rows.map(async (r) => ({ ...(await showServer(r)), ...(can(auth.role, 'admin') ? {} : { url: can(auth.role, 'inspect') ? withoutQuery(r.url) : '' }) })));
+      return Promise.all(rows.map(async (r) => ({ ...(await showServer(r)), ...(can(auth.role, 'admin') ? {} : { url: can(auth.role, 'inspect') ? hostOnly(r.url) : '' }) })));
     },
   });
   routes.add({

@@ -22,8 +22,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const path = url.replace('/api/v1', '');
     calls.push({ method: init.method!, path, body: init.body ? JSON.parse(init.body as string) : undefined });
-    const user = { id: 'u', email: 'a@example.com', name: 'A', locale: 'en', platformAdmin: false, onboarding: {} };
-    if (path === '/auth/status') return Response.json({ setupRequired: false });
+    const user = { id: 'u', email: 'a@example.com', name: 'A', locale: 'en', platformAdmin: false, onboarding: {}, sso: false, password: true };
+    if (path === '/auth/status') return Response.json({ setupRequired: false, localLogin: true, sso: null, auto: false, signedOut: false });
     return signedIn ? Response.json({ user, organization: null, organizations: [] }) : Response.json({ error: 'unauthenticated', message: 'x' }, { status: 401 });
   });
 });

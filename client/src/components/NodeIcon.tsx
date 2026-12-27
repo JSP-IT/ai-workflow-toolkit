@@ -1,11 +1,11 @@
 import { nodeType } from '@awt/shared';
 import {
-  AlignLeft, Bell, Binary, Bot, CircleHelp, Clock, FileDown, FilePlus, FileText, Flag, GitFork, Globe, Languages, Library, ListChecks, Mail, MessageSquareCheck, Play, Plug, ScanText, Send,
+  AlignLeft, Bell, Binary, Bot, CircleHelp, Clock, FileDown, FilePlus, FileText, Flag, Gauge, GitFork, Globe, Languages, Library, ListChecks, Mail, MessageSquareCheck, Play, Plug, ScanText, Send,
   ShieldAlert, ShieldCheck, Shuffle, Sparkles, Split, Table, Tags, UserCheck, Variable, Workflow, type LucideIcon,
 } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = {
-  'align-left': AlignLeft, bell: Bell, binary: Binary, bot: Bot, clock: Clock, 'file-down': FileDown, 'file-plus': FilePlus, 'file-text': FileText, flag: Flag, 'git-fork': GitFork, globe: Globe,
+  'align-left': AlignLeft, bell: Bell, binary: Binary, bot: Bot, clock: Clock, 'file-down': FileDown, 'file-plus': FilePlus, 'file-text': FileText, flag: Flag, gauge: Gauge, 'git-fork': GitFork, globe: Globe,
   languages: Languages, library: Library, 'list-checks': ListChecks, mail: Mail, 'message-square-check': MessageSquareCheck, play: Play, plug: Plug, 'scan-text': ScanText, send: Send,
   'shield-alert': ShieldAlert, 'shield-check': ShieldCheck, shuffle: Shuffle, sparkles: Sparkles, split: Split, table: Table, tags: Tags, 'user-check': UserCheck, variable: Variable, workflow: Workflow,
 };

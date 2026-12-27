@@ -205,9 +205,9 @@ export function workflowRoutes(routes: Routes, ctx: AppContext): void {
   const language = z.enum(['en', 'fi']).default('en');
   routes.add({
     method: 'GET', path: '/templates', tag: 'Templates', access: 'view', summary: 'Example workflows', query: z.strictObject({ language }),
-    response: z.array(z.object({ key: z.string(), name: z.string(), description: z.string(), tags: z.array(z.string()), definition: Anything, sampleInput: Anything, sampleFiles: z.array(z.object({ input: z.string(), name: z.string() })) })),
+    response: z.array(z.object({ key: z.string(), name: z.string(), description: z.string(), tags: z.array(z.string()), definition: Anything, sampleInput: Anything, sampleFiles: z.array(z.object({ input: z.string(), name: z.string() })), needs: z.array(z.string()) })),
     handler: async ({ query }) =>
-      TEMPLATES.map((t) => t(query.language)).map((t) => ({ key: t.key, name: t.name, description: t.description, tags: t.tags, definition: t.definition, sampleInput: t.sampleInput, sampleFiles: t.sampleFiles.map((f) => ({ input: f.input, name: f.name })) })),
+      TEMPLATES.map((t) => t(query.language)).map((t) => ({ key: t.key, name: t.name, description: t.description, tags: t.tags, definition: t.definition, sampleInput: t.sampleInput, sampleFiles: t.sampleFiles.map((f) => ({ input: f.input, name: f.name })), needs: t.needs ?? [] })),
   });
   routes.add({
     method: 'GET', path: '/templates/{key}/files/{name}', tag: 'Templates', access: 'view', summary: 'An invented file for trying a template', params: z.strictObject({ key: z.string().max(60), name: z.string().max(120) }), query: z.strictObject({ language }), raw: 'text/plain',
@@ -218,11 +218,17 @@ export function workflowRoutes(routes: Routes, ctx: AppContext): void {
     },
   });
   routes.add({
-    method: 'POST', path: '/templates/{key}/use', tag: 'Templates', access: 'edit', summary: 'Make a workflow from an example', status: 201, params: z.strictObject({ key: z.string().max(60) }), body: z.strictObject({ language, name: name.optional() }), response: Detail,
+    method: 'POST', path: '/templates/{key}/use', tag: 'Templates', access: 'edit', summary: 'Make a workflow from an example', status: 201, params: z.strictObject({ key: z.string().max(60) }), body: z.strictObject({ language, name: name.optional(), timeZone: z.string().max(60).default('UTC') }), response: Detail,
+    description: 'An example can have a schedule. Its times are in the time zone, and it starts nothing before the workflow has been published.',
     handler: async ({ auth, params, body }) => {
       const t = TEMPLATES.map((x) => x(body.language)).find((x) => x.key === params.key);
       if (!t) throw notFound();
-      const row = await insert(db, auth.orgId, auth.userId, { name: body.name ?? t.name, description: t.description, tags: t.tags, draft: read(t.definition) });
+      const config = t.schedule && (await configOf(auth.orgId, 'schedule', { cron: t.schedule.cron, timeZone: body.timeZone }));
+      const row = await db.transaction(async (tx) => {
+        const made = await insert(tx, auth.orgId, auth.userId, { name: body.name ?? t.name, description: t.description, tags: t.tags, draft: read(t.definition) });
+        if (config) await tx.query("INSERT INTO triggers (org_id, workflow_id, kind, name, config, enabled, next_run_at, created_at) VALUES ($1, $2, 'schedule', $3, $4, true, $5, $6)", [auth.orgId, made.id, t.schedule!.name, json(config), nextOf('schedule', config), now()]);
+        return made;
+      });
       await audit(db, now(), auth, 'workflow.created', row, { template: t.key });
       return detail(auth.orgId, row.id);
     },

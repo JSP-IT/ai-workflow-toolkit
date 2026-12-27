@@ -55,7 +55,7 @@ The same in Finnish: [docs/screenshots/fi](docs/screenshots/fi).
 
 ## Templates
 
-Each one runs with invented data and the mock provider. The files are in [examples/](examples).
+All but the last one run with invented data and the mock provider. The files are in [examples/](examples).
 
 | Template | What happens |
 | --- | --- |
@@ -64,6 +64,7 @@ Each one runs with invented data and the mock provider. The files are in [exampl
 | Document summaries | Summarises several documents and combines them into a PDF report |
 | Quotation draft | Picks out the needs, calculates a price, and a person reviews the quotation |
 | Security assessment review | Reads a report, summarises the open risks and prepares a task list for a person to check |
+| Weekly check of search quality | Measures a RAG system every Monday and reports what got worse after an approval. Needs connections to RAG Quality Studio and Security Audit Toolkit |
 
 ## What starts a workflow
 
@@ -76,8 +77,8 @@ Ollama, OpenAI-compatible services, MCP servers, HTTP APIs, and the documented c
 [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio),
 [mcp-capability-registry](https://github.com/JSP-IT/mcp-capability-registry) and
 [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit). There are also adapters for ConfidentialPath, Distributed AI
-Framework and Security Audit Toolkit. The last two have been tried with version 0.1.0 of both and their
-demonstration data. See [Integrations](docs/integrations.md) for what each one does and how it has been tested.
+Framework, Security Audit Toolkit and RAG Quality Studio. The last three have been tried with their demonstration data. See
+[Integrations](docs/integrations.md) for what each one does and how it has been tested.
 
 ## Good to know
 

@@ -32,7 +32,8 @@ export type ConnectionKind =
   | 'http'
   | 'webhook'
   | 'rag'
-  | 'security-audit';
+  | 'security-audit'
+  | 'rag-quality';
 
 export const AI_KINDS: readonly ConnectionKind[] = ['mock', 'ollama', 'openai', 'confidentialpath', 'distributed-ai'];
 /** The value of a connection field that means the organisation's default AI connection. */
@@ -667,6 +668,53 @@ export const NODE_TYPES: readonly NodeType[] = [
     waits: true,
     settings: { maxAttempts: 3, backoffSeconds: 30, timeoutSeconds: 60 },
     keywords: 'audit risk security report katselmus tietoturva riski',
+  },
+  {
+    type: 'quality.measure',
+    group: 'actions',
+    icon: 'gauge',
+    label: t('Measure search quality', 'Mittaa haun laatu'),
+    description: t('Asks the questions of a dataset from a search system in RAG Quality Studio, waits for the result and compares it with an earlier one.', 'Kysyy aineiston kysymykset hakujärjestelmältä RAG-laadunvarmistuksessa, odottaa tuloksen ja vertaa sitä aiempaan.'),
+    fields: [
+      { key: 'connectionId', kind: 'connection', label: t('Connection', 'Yhteys'), connectionKinds: ['rag-quality'], required: true },
+      { key: 'datasetId', kind: 'template', label: t('Id of the dataset', 'Aineiston tunniste'), help: t('The end of the address of its page in RAG Quality Studio.', 'Sen sivun osoitteen loppuosa RAG-laadunvarmistuksessa.'), required: true },
+      { key: 'endpointId', kind: 'template', label: t('Id of the endpoint', 'Päätepisteen tunniste'), help: t('The search system to measure. The end of the address of its page.', 'Mitattava hakujärjestelmä. Sen sivun osoitteen loppuosa.'), required: true },
+      {
+        key: 'compare',
+        kind: 'select',
+        label: t('Compare with', 'Vertaa'),
+        default: 'previous',
+        options: [
+          { value: 'previous', label: t('The previous finished run of the same dataset and endpoint', 'Saman aineiston ja päätepisteen edelliseen valmiiseen ajoon') },
+          { value: 'run', label: t('A given run', 'Annettuun ajoon') },
+          { value: 'none', label: t('Nothing', 'Ei mihinkään') },
+        ],
+      },
+      { key: 'baselineRunId', kind: 'template', label: t('Id of the run to compare with', 'Vertailuajon tunniste'), required: true, when: { key: 'compare', is: ['run'] } },
+      { key: 'label', kind: 'template', label: t('Label of the run', 'Ajon nimi'), default: 'AI Workflow Toolkit' },
+      { key: 'language', kind: 'select', label: t('Language of the explanations', 'Selitysten kieli'), default: 'en', options: [{ value: 'en', label: t('English', 'Englanti') }, { value: 'fi', label: t('Finnish', 'Suomi') }] },
+    ],
+    outputs: NEXT,
+    results: [
+      { key: 'runId', label: t('Id of the run', 'Ajon tunniste') },
+      { key: 'url', label: t('Address of the run', 'Ajon osoite') },
+      { key: 'questions', label: t('Number of questions', 'Kysymysten määrä') },
+      { key: 'errors', label: t('Questions that failed', 'Epäonnistuneet kysymykset') },
+      { key: 'metrics', label: t('Figures of the run', 'Ajon tunnusluvut') },
+      { key: 'compared', label: t('Compared with an earlier run', 'Verrattu aiempaan ajoon') },
+      { key: 'regressed', label: t('Questions that got worse', 'Huonontuneet kysymykset') },
+      { key: 'improved', label: t('Questions that got better', 'Parantuneet kysymykset') },
+      { key: 'mixed', label: t('Better in one way and worse in another', 'Osin parantuneet, osin huonontuneet') },
+      { key: 'unchanged', label: t('Questions as before', 'Ennallaan olevat kysymykset') },
+      { key: 'notCompared', label: t('Questions that only one of the runs has', 'Vain toisessa ajossa olevat kysymykset') },
+      { key: 'regressions', label: t('List of the questions that got worse', 'Luettelo huonontuneista kysymyksistä') },
+      { key: 'baseline', label: t('The run compared with', 'Vertailuajo') },
+      { key: 'comparisonUrl', label: t('Address of the comparison', 'Vertailun osoite') },
+    ],
+    external: true,
+    waits: true,
+    settings: { maxAttempts: 3, backoffSeconds: 30, timeoutSeconds: 1800 },
+    keywords: 'rag quality evaluation regression retrieval laatu arviointi haku vertailu',
   },
   {
     type: 'mcp.tool',

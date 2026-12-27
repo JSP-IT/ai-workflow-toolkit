@@ -1,0 +1,180 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Haun laadun viikkotarkistus",
+  "description": "Mittaa joka maanantai, kuinka hyvin RAG-järjestelmä löytää oikeat lähteet, vertaa tulosta edelliseen ja lähettää huonontuneet kohdat ihmisen hyväksynnällä Tietoturvakatselmukseen.",
+  "tags": [
+    "laatu",
+    "RAG"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Aloitus",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": []
+        }
+      },
+      {
+        "id": "measure",
+        "type": "quality.measure",
+        "name": "Mittaa haun laatu",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "compare": "previous",
+          "label": "Viikkotarkistus",
+          "language": "fi"
+        }
+      },
+      {
+        "id": "worse",
+        "type": "flow.condition",
+        "name": "Huononiko jokin?",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "condition": "steps.measure.regressed > 0"
+        }
+      },
+      {
+        "id": "approve",
+        "type": "human.approval",
+        "name": "Ilmoitetaanko näistä?",
+        "position": {
+          "x": 780,
+          "y": 36
+        },
+        "config": {
+          "data": {
+            "worse": "{{ join(map(steps.measure.regressions, it.ref + \": \" + it.explanation), \"\\n\") }}",
+            "improved": "{{ steps.measure.improved }}",
+            "errors": "{{ steps.measure.errors }}",
+            "comparison": "{{ steps.measure.comparisonUrl }}"
+          },
+          "editable": false,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Haku huononi {{ steps.measure.regressed }} kysymyksessä",
+          "instructions": "Katso vertailu RAG-laadunvarmistuksessa. Jos hyväksyt, luettelo lähetetään Tietoturvakatselmukseen.",
+          "labels": {
+            "worse": "Mikä huononi",
+            "improved": "Parantuneita kysymyksiä",
+            "errors": "Epäonnistuneita kysymyksiä",
+            "comparison": "Vertailu"
+          }
+        }
+      },
+      {
+        "id": "send",
+        "type": "findings.send",
+        "name": "Lähetä havainnot",
+        "position": {
+          "x": 1040,
+          "y": 36
+        },
+        "config": {
+          "source": "AI Workflow Toolkit",
+          "title": "Haun laatu huononi",
+          "findings": "map(steps.measure.regressions, { severity: \"medium\", code: it.ref, title: \"Haku huononi kysymyksessä \" + it.ref, detail: it.explanation })"
+        }
+      },
+      {
+        "id": "failed",
+        "type": "flow.condition",
+        "name": "Epäonnistuiko kysymyksiä?",
+        "position": {
+          "x": 780,
+          "y": 218
+        },
+        "config": {
+          "condition": "steps.measure.errors > 0"
+        }
+      },
+      {
+        "id": "incomplete",
+        "type": "notify",
+        "name": "Tulos on vajaa",
+        "position": {
+          "x": 1040,
+          "y": 166
+        },
+        "config": {
+          "role": "operator",
+          "title": "Haun laatu: {{ steps.measure.errors }} / {{ steps.measure.questions }} kysymystä epäonnistui",
+          "message": "{{ steps.measure.url }}"
+        }
+      },
+      {
+        "id": "fine",
+        "type": "notify",
+        "name": "Mikään ei huonontunut",
+        "position": {
+          "x": 1040,
+          "y": 296
+        },
+        "config": {
+          "role": "operator",
+          "title": "{{ steps.measure.compared ? \"Haun laatu ei ole huonontunut\" : \"Haun laatu mitattiin ensimmäisen kerran\" }}",
+          "message": "{{ steps.measure.url }}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-measure",
+        "source": "start",
+        "output": "out",
+        "target": "measure"
+      },
+      {
+        "id": "measure:out-worse",
+        "source": "measure",
+        "output": "out",
+        "target": "worse"
+      },
+      {
+        "id": "worse:true-approve",
+        "source": "worse",
+        "output": "true",
+        "target": "approve"
+      },
+      {
+        "id": "approve:approved-send",
+        "source": "approve",
+        "output": "approved",
+        "target": "send"
+      },
+      {
+        "id": "worse:false-failed",
+        "source": "worse",
+        "output": "false",
+        "target": "failed"
+      },
+      {
+        "id": "failed:true-incomplete",
+        "source": "failed",
+        "output": "true",
+        "target": "incomplete"
+      },
+      {
+        "id": "failed:false-fine",
+        "source": "failed",
+        "output": "false",
+        "target": "fine"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

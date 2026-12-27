@@ -4179,6 +4179,12 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "needs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       }
                     },
                     "required": [
@@ -4188,7 +4194,8 @@
                       "tags",
                       "definition",
                       "sampleInput",
-                      "sampleFiles"
+                      "sampleFiles",
+                      "needs"
                     ],
                     "additionalProperties": false
                   }
@@ -4287,7 +4294,7 @@
           "Templates"
         ],
         "summary": "Make a workflow from an example",
-        "description": "For editors and administrators.",
+        "description": "An example can have a schedule. Its times are in the time zone, and it starts nothing before the workflow has been published. For editors and administrators.",
         "parameters": [
           {
             "name": "key",
@@ -4320,6 +4327,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120
+                  },
+                  "timeZone": {
+                    "default": "UTC",
+                    "type": "string",
+                    "maxLength": 60
                   }
                 },
                 "additionalProperties": false
@@ -7481,7 +7493,8 @@
                           "http",
                           "webhook",
                           "rag",
-                          "security-audit"
+                          "security-audit",
+                          "rag-quality"
                         ]
                       },
                       "config": {
@@ -7560,7 +7573,8 @@
                       "http",
                       "webhook",
                       "rag",
-                      "security-audit"
+                      "security-audit",
+                      "rag-quality"
                     ]
                   },
                   "config": {
@@ -7627,7 +7641,8 @@
                         "http",
                         "webhook",
                         "rag",
-                        "security-audit"
+                        "security-audit",
+                        "rag-quality"
                       ]
                     },
                     "config": {
@@ -7765,7 +7780,8 @@
                         "http",
                         "webhook",
                         "rag",
-                        "security-audit"
+                        "security-audit",
+                        "rag-quality"
                       ]
                     },
                     "config": {
@@ -7872,8 +7888,8 @@
         "tags": [
           "Connections"
         ],
-        "summary": "Try an AI connection",
-        "description": "Asks the provider for its models. Other kinds of connections are not tried, because a request could have an effect. For administrators of the organisation.",
+        "summary": "Try a connection",
+        "description": "Asks an AI provider for its models, and RAG Quality Studio whether the token is valid and may start runs. Other kinds of connections are not tried, because a request could have an effect. For administrators of the organisation.",
         "parameters": [
           {
             "name": "id",
@@ -7902,6 +7918,12 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "expiresAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "code": {
                       "type": "string"

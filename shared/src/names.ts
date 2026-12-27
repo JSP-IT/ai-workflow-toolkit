@@ -17,6 +17,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   code: t('Code', 'Koodi'),
   connection: t('Connection', 'Yhteys'),
   count: t('Number', 'Määrä'),
+  createdAt: t('Made', 'Tehty'),
   critical: t('Critical', 'Kriittinen'),
   data: t('Data', 'Tiedot'),
   date: t('Date', 'Päivä'),
@@ -28,6 +29,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   errors: t('What is wrong', 'Mikä on vialla'),
   event: t('Event', 'Tapahtuma'),
   expired: t('The time ran out', 'Aika loppui'),
+  explanation: t('In words', 'Sanoina'),
   expression: t('Calculation', 'Laskutoimitus'),
   failed: t('Failed', 'Epäonnistuneet'),
   findings: t('Findings', 'Havainnot'),
@@ -37,6 +39,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   index: t('Place in the list, from 0', 'Paikka luettelossa, alkaen nollasta'),
   info: t('For information', 'Tiedoksi'),
   items: t('For each item', 'Kohteittain'),
+  label: t('Name', 'Nimi'),
   low: t('Low', 'Matala'),
   medium: t('Medium', 'Keskitaso'),
   message: t('Message', 'Viesti'),
@@ -45,7 +48,9 @@ const WORDS: Readonly<Record<string, Text>> = {
   owner: t('Responsible', 'Vastuuhenkilö'),
   pages: t('Pages', 'Sivuja'),
   question: t('Question', 'Kysymys'),
+  reasons: t('Reasons', 'Syyt'),
   recommendation: t('Recommendation', 'Suositus'),
+  ref: t('Reference', 'Viite'),
   request: t('Request', 'Pyyntö'),
   result: t('Result', 'Tulos'),
   risks: t('Risks', 'Riskejä'),
@@ -64,6 +69,49 @@ const WORDS: Readonly<Record<string, Text>> = {
   turns: t('Turns', 'Kierroksia'),
   url: t('Address', 'Osoite'),
   waitedUntil: t('Waited until', 'Odotti saakka'),
+};
+
+/** The figures that RAG Quality Studio gives for a run, in the words of its own pages. */
+const FIGURES: Readonly<Record<string, Text>> = {
+  abstainCount: t('Questions to decline', 'Kysymykset, joista pitää kieltäytyä'),
+  abstention: t('Declined answers', 'Kieltäytymiset'),
+  accuracy: t('Accuracy', 'Tarkkuus'),
+  answerableCount: t('Questions that have an answer', 'Kysymykset, joihin on vastaus'),
+  answered: t('Answered', 'Vastatut'),
+  answers: t('Evaluation of the answers', 'Vastausten arviointi'),
+  answersWithoutCitations: t('Answers without citations', 'Vastaukset ilman viittauksia'),
+  citationPrecision: t('Share of right citations', 'Oikeiden viittausten osuus'),
+  citations: t('Citations', 'Viittaukset'),
+  citedTotal: t('Citations in all', 'Viittauksia yhteensä'),
+  completed: t('Finished questions', 'Valmiit kysymykset'),
+  correctAbstentions: t('Rightly declined', 'Oikein kieltäydytyt'),
+  errors: t('Questions that failed', 'Epäonnistuneet kysymykset'),
+  evaluated: t('Evaluated questions', 'Arvioidut kysymykset'),
+  expectedAbstentions: t('Should be declined', 'Pitäisi kieltäytyä'),
+  falseAbstentions: t('Declined for no reason', 'Turhaan kieltäydytyt'),
+  graded: t('Graded sources', 'Lähteillä painoarvot'),
+  hitRate: t('Share of questions with a right source', 'Kysymykset, joille löytyi oikea lähde (osuus)'),
+  kValues: t('Numbers of first sources (k)', 'Ensimmäisten lähteiden määrät (k)'),
+  latency: t('Response time (ms)', 'Vastausaika (ms)'),
+  malformed: t('Citations in the wrong form', 'Virheelliset viittaukset'),
+  maxMs: t('Longest', 'Pisin'),
+  meanMs: t('Average', 'Keskiarvo'),
+  meanNdcg: t('Quality of the order (nDCG)', 'Järjestyksen laatu (nDCG)'),
+  meanPrecision: t('Precision', 'Osuvuus (precision)'),
+  meanRecall: t('Recall', 'Löytyneiden osuus (recall)'),
+  missedAbstentions: t('Answered but should have declined', 'Vastatut, joista piti kieltäytyä'),
+  missingExpected: t('Right sources without a citation', 'Oikeat lähteet ilman viittausta'),
+  mrr: t('Rank of the first right source (MRR)', 'Ensimmäisen oikean lähteen sija (MRR)'),
+  notExpected: t('Citations of wrong sources', 'Viittaukset vääriin lähteisiin'),
+  notRetrieved: t('Citations of sources that were not found', 'Viittaukset lähteisiin, joita ei löydetty'),
+  p50Ms: t('Median', 'Mediaani'),
+  p95Ms: t('95 % at most', '95 % enintään'),
+  precision: t('Precision', 'Osuvuus'),
+  questionCount: t('Questions', 'Kysymykset'),
+  questionsWithIssues: t('Questions with problems in citations', 'Kysymykset, joissa viittausongelmia'),
+  recall: t('Share of the needed ones', 'Osuus tarvittavista'),
+  retrieval: t('Search', 'Haku'),
+  retrievedSupportRate: t('Share of citations of found sources', 'Löydettyihin lähteisiin viittaavien osuus'),
 };
 
 type Side = 'input' | 'output';
@@ -99,6 +147,8 @@ export function nameOf(type: string, side: Side, path: string, repeats = false):
   if (isForeign(type, side, at)) return null;
   // In the library these two tell which values an expression can expect.
   if (side === 'output' && (at === 'decision' || at === 'result')) return WORDS[at]!;
+  // The numbers below a figure, such as meanRecall.5, tell how many first sources are counted.
+  if (type === 'quality.measure' && side === 'output' && at.startsWith('metrics.')) return Object.hasOwn(FIGURES, at.split('.').at(-1)!) ? FIGURES[at.split('.').at(-1)!]! : null;
   const label = side === 'output' ? known?.results.find((r) => r.key === at)?.label : known?.fields.find((f) => f.key === at)?.label;
   if (label) return label;
   const last = at.split('.').at(-1)!;

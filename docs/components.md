@@ -447,6 +447,26 @@ Reaches something outside the application, so a dry run only shows what it would
 
 Gives: `importId` (Id of the import), `count` (Number of findings), `alreadyThere` (The same report was there already).
 
+### Measure search quality
+
+`quality.measure` · Finnish: Mittaa haun laatu
+
+Asks the questions of a dataset from a search system in RAG Quality Studio, waits for the result and compares it with an earlier one.
+
+Reaches something outside the application, so a dry run only shows what it would have sent.
+
+| Setting | Name | Kind | |
+| --- | --- | --- | --- |
+| `connectionId` | Connection | connection | required |
+| `datasetId` | Id of the dataset | template | required |
+| `endpointId` | Id of the endpoint | template | required |
+| `compare` | Compare with | select | one of `previous`, `run`, `none`; default `previous` |
+| `baselineRunId` | Id of the run to compare with | template | required; only when `compare` is `run` |
+| `label` | Label of the run | template | default `AI Workflow Toolkit` |
+| `language` | Language of the explanations | select | one of `en`, `fi`; default `en` |
+
+Gives: `runId` (Id of the run), `url` (Address of the run), `questions` (Number of questions), `errors` (Questions that failed), `metrics` (Figures of the run), `compared` (Compared with an earlier run), `regressed` (Questions that got worse), `improved` (Questions that got better), `mixed` (Better in one way and worse in another), `unchanged` (Questions as before), `notCompared` (Questions that only one of the runs has), `regressions` (List of the questions that got worse), `baseline` (The run compared with), `comparisonUrl` (Address of the comparison).
+
 ### Use an MCP tool
 
 `mcp.tool` · Finnish: Käytä MCP-työkalua

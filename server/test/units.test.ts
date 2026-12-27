@@ -5,6 +5,7 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { hashPassword, verifyPassword } from '../src/auth/password.ts';
 import { loadConfig } from '../src/config.ts';
+import { explain, type StudioQuestion } from '../src/integrations/rag-quality.ts';
 import { readSecurityReport } from '../src/integrations/security-report.ts';
 import { HIDDEN, redact } from '../src/redact.ts';
 import { SecretBox } from '../src/secrets.ts';
@@ -189,5 +190,21 @@ describe('reports and schemas', () => {
   it('says where a value does not fit, and survives a schema that is not one', () => {
     expect(schemaErrors({ type: 'object', properties: { a: { type: 'number' } }, required: ['b'] }, { a: 'x' }).join(' ')).toMatch(/a.*b|b.*a/);
     expect(schemaErrors({ type: 'object' }, {})).toEqual([]);
+  });
+});
+
+describe('what got worse in a question, in words', () => {
+  const q = (reasons: string[], more: Partial<StudioQuestion> = {}): StudioQuestion => ({ ref: 'q', kind: 'answerable', status: 'regressed', reasons, baseline: { firstRelevantRank: 2, recall: { 5: 1 }, citationIssues: 0 }, candidate: { firstRelevantRank: null, recall: { 5: 1 / 3 }, citationIssues: 2 }, ...more });
+  it.each<[StudioQuestion, string, string]>([
+    [q(['rr_down', 'recall_down@5']), 'No right source was found any more (place 2 before). 33% of the right sources were among the first 5 (100% before).', 'Oikeaa lähdettä ei enää löytynyt (ennen sija 2). Oikeista lähteistä 33 % oli 5 ensimmäisen joukossa (ennen 100 %).'],
+    [q(['recall_down@1'], { baseline: { recall: { 1: 0.5 } }, candidate: { recall: { 1: 0 } } }), 'The first place had 0% of the right sources (50% before).', 'Ensimmäisellä sijalla oli 0 % oikeista lähteistä (ennen 50 %).'],
+    // The rest follows from the failure.
+    [q(['error_new', 'rr_down', 'recall_down@5']), 'The search system failed to answer.', 'Hakujärjestelmä ei vastannut kysymykseen.'],
+    [q(['citations_worse', 'abstention_worse']), 'Problems in citations: 2 (0 before). Declined although there is an answer.', 'Virheitä viittauksissa 2 (ennen 0). Jätti vastaamatta, vaikka vastaus olisi löytynyt.'],
+    [q(['abstention_worse'], { kind: 'abstain' }), 'Answered although it should have declined.', 'Vastasi, vaikka olisi pitänyt jättää vastaamatta.'],
+    [q(['something_new'], { baseline: null, candidate: null }), 'something_new.', 'something_new.'],
+  ])('%o', (question, en, fi) => {
+    expect(explain(question, 'en')).toBe(en);
+    expect(explain(question, 'fi')).toBe(fi);
   });
 });

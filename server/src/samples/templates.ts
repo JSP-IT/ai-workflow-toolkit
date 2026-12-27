@@ -1,4 +1,4 @@
-import { defaultConfig, type Definition, type InputField, type Locale, type NodeSettings } from '@awt/shared';
+import { defaultConfig, type ConnectionKind, type Definition, type InputField, type Locale, type NodeSettings } from '@awt/shared';
 
 /**
  * The example workflows, in both languages. They use the default AI connection, so they run with the mock provider at once
@@ -13,6 +13,10 @@ export interface Template {
   sampleInput: Record<string, unknown>;
   /** Files for the inputs that take documents. */
   sampleFiles: { input: string; name: string; content: string }[];
+  /** Connections that have to be made and chosen before the workflow can run. */
+  needs?: ConnectionKind[];
+  /** Made together with the workflow. It does nothing before the workflow has been published. */
+  schedule?: { name: string; cron: string };
 }
 
 type Step = [id: string, type: string, name: string, column: number, row: number, config: Record<string, unknown>, settings?: NodeSettings];
@@ -312,4 +316,61 @@ const security = (l: Locale): Template => {
   };
 };
 
-export const TEMPLATES: ((l: Locale) => Template)[] = [invoice, inquiry, summaries, quotation, security];
+const quality = (l: Locale): Template => {
+  const t = (en: string, f: string) => (l === 'fi' ? f : en);
+  return {
+    key: 'search-quality',
+    name: t('Weekly check of search quality', 'Haun laadun viikkotarkistus'),
+    description: t(
+      'Measures every Monday how well a RAG system finds the right sources, compares the result with the previous one and, when a person approves, sends what got worse to Security Audit Toolkit.',
+      'Mittaa joka maanantai, kuinka hyvin RAG-järjestelmä löytää oikeat lähteet, vertaa tulosta edelliseen ja lähettää huonontuneet kohdat ihmisen hyväksynnällä Tietoturvakatselmukseen.',
+    ),
+    tags: [t('quality', 'laatu'), 'RAG'],
+    needs: ['rag-quality', 'security-audit'],
+    schedule: { name: t('Mondays at 6', 'Maanantaisin klo 6'), cron: '0 6 * * 1' },
+    definition: build(
+      [],
+      t('Start', 'Aloitus'),
+      [
+        ['measure', 'quality.measure', t('Measure search quality', 'Mittaa haun laatu'), 1, 0, { language: l, label: t('Weekly check', 'Viikkotarkistus') }],
+        ['worse', 'flow.condition', t('Did something get worse?', 'Huononiko jokin?'), 2, 0, { condition: 'steps.measure.regressed > 0' }],
+        ['approve', 'human.approval', t('Should these be reported?', 'Ilmoitetaanko näistä?'), 3, -0.8, {
+          title: t('Search got worse in {{ steps.measure.regressed }} questions', 'Haku huononi {{ steps.measure.regressed }} kysymyksessä'),
+          instructions: t('Look at the comparison in RAG Quality Studio. If you approve, the list is sent to Security Audit Toolkit.', 'Katso vertailu RAG-laadunvarmistuksessa. Jos hyväksyt, luettelo lähetetään Tietoturvakatselmukseen.'),
+          data: {
+            worse: '{{ join(map(steps.measure.regressions, it.ref + ": " + it.explanation), "\\n") }}',
+            improved: '{{ steps.measure.improved }}',
+            errors: '{{ steps.measure.errors }}',
+            comparison: '{{ steps.measure.comparisonUrl }}',
+          },
+          labels: { worse: t('What got worse', 'Mikä huononi'), improved: t('Questions that got better', 'Parantuneita kysymyksiä'), errors: t('Questions that failed', 'Epäonnistuneita kysymyksiä'), comparison: t('Comparison', 'Vertailu') },
+          role: 'operator',
+        }],
+        ['send', 'findings.send', t('Send the findings', 'Lähetä havainnot'), 4, -0.8, {
+          title: t('Search quality got worse', 'Haun laatu huononi'),
+          // The author of the workflow chooses the severity. The step does not guess it.
+          findings: t(
+            'map(steps.measure.regressions, { severity: "medium", code: it.ref, title: "Search got worse in question " + it.ref, detail: it.explanation })',
+            'map(steps.measure.regressions, { severity: "medium", code: it.ref, title: "Haku huononi kysymyksessä " + it.ref, detail: it.explanation })',
+          ),
+        }],
+        ['failed', 'flow.condition', t('Did some questions fail?', 'Epäonnistuiko kysymyksiä?'), 3, 0.6, { condition: 'steps.measure.errors > 0' }],
+        ['incomplete', 'notify', t('The result is incomplete', 'Tulos on vajaa'), 4, 0.2, {
+          title: t('Search quality: {{ steps.measure.errors }} of {{ steps.measure.questions }} questions failed', 'Haun laatu: {{ steps.measure.errors }} / {{ steps.measure.questions }} kysymystä epäonnistui'),
+          message: '{{ steps.measure.url }}',
+          role: 'operator',
+        }],
+        ['fine', 'notify', t('Nothing got worse', 'Mikään ei huonontunut'), 4, 1.2, {
+          title: t('{{ steps.measure.compared ? "Search quality has not got worse" : "Search quality was measured for the first time" }}', '{{ steps.measure.compared ? "Haun laatu ei ole huonontunut" : "Haun laatu mitattiin ensimmäisen kerran" }}'),
+          message: '{{ steps.measure.url }}',
+          role: 'operator',
+        }],
+      ],
+      [['start', 'measure'], ['measure', 'worse'], ['worse', 'approve', 'true'], ['approve', 'send', 'approved'], ['worse', 'failed', 'false'], ['failed', 'incomplete', 'true'], ['failed', 'fine', 'false']],
+    ),
+    sampleInput: {},
+    sampleFiles: [],
+  };
+};
+
+export const TEMPLATES: ((l: Locale) => Template)[] = [invoice, inquiry, summaries, quotation, security, quality];

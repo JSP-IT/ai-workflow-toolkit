@@ -7405,7 +7405,8 @@
                           "distributed-ai",
                           "http",
                           "webhook",
-                          "rag"
+                          "rag",
+                          "security-audit"
                         ]
                       },
                       "config": {
@@ -7483,7 +7484,8 @@
                       "distributed-ai",
                       "http",
                       "webhook",
-                      "rag"
+                      "rag",
+                      "security-audit"
                     ]
                   },
                   "config": {
@@ -7549,7 +7551,8 @@
                         "distributed-ai",
                         "http",
                         "webhook",
-                        "rag"
+                        "rag",
+                        "security-audit"
                       ]
                     },
                     "config": {
@@ -7686,7 +7689,8 @@
                         "distributed-ai",
                         "http",
                         "webhook",
-                        "rag"
+                        "rag",
+                        "security-audit"
                       ]
                     },
                     "config": {

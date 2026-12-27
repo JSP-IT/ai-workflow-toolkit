@@ -31,7 +31,8 @@ export type ConnectionKind =
   | 'distributed-ai'
   | 'http'
   | 'webhook'
-  | 'rag';
+  | 'rag'
+  | 'security-audit';
 
 export const AI_KINDS: readonly ConnectionKind[] = ['mock', 'ollama', 'openai', 'confidentialpath', 'distributed-ai'];
 /** The value of a connection field that means the organisation's default AI connection. */
@@ -637,6 +638,35 @@ export const NODE_TYPES: readonly NodeType[] = [
     waits: true,
     settings: { maxAttempts: 5, backoffSeconds: 10, timeoutSeconds: 15 },
     keywords: 'event integration tapahtuma',
+  },
+  {
+    type: 'findings.send',
+    group: 'actions',
+    icon: 'shield-check',
+    label: t('Send findings to Security Audit Toolkit', 'Lähetä havainnot Security Audit Toolkitiin'),
+    description: t('Sends a list of findings as one report. A person decides there what becomes a risk.', 'Lähettää havaintojen luettelon yhtenä raporttina. Ihminen päättää siellä, mistä tulee riski.'),
+    fields: [
+      { key: 'connectionId', kind: 'connection', label: t('Connection', 'Yhteys'), connectionKinds: ['security-audit'], required: true },
+      { key: 'title', kind: 'template', label: t('Title of the report', 'Raportin otsikko'), required: true },
+      {
+        key: 'findings',
+        kind: 'expression',
+        label: t('Findings (a list)', 'Havainnot (luettelo)'),
+        required: true,
+        help: t('Each one needs title and severity: low, medium, high or critical. It can have code, detail and category.', 'Jokainen tarvitsee kentät title ja severity: low, medium, high tai critical. Lisäksi voi olla code, detail ja category.'),
+      },
+      { key: 'source', kind: 'template', label: t('Source', 'Lähde'), default: 'AI Workflow Toolkit' },
+    ],
+    outputs: NEXT,
+    results: [
+      { key: 'importId', label: t('Id of the import', 'Tuonnin tunniste') },
+      { key: 'count', label: t('Number of findings', 'Havaintojen määrä') },
+      { key: 'alreadyThere', label: t('The same report was there already', 'Sama raportti oli siellä jo') },
+    ],
+    external: true,
+    waits: true,
+    settings: { maxAttempts: 3, backoffSeconds: 30, timeoutSeconds: 60 },
+    keywords: 'audit risk security report katselmus tietoturva riski',
   },
   {
     type: 'mcp.tool',

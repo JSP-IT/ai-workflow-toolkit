@@ -196,6 +196,23 @@ describe('connections', () => {
   });
 });
 
+describe('a connection to Security Audit Toolkit', () => {
+  afterEach(() => window.history.pushState(null, '', '/'));
+  it('needs an address and an import token, and can ask a person first', async () => {
+    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /connections': [], 'POST /connections': {} });
+    window.history.pushState(null, '', '/connections');
+    show(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'New connection' }));
+    await userEvent.selectOptions(screen.getByLabelText('Kind'), 'Security Audit Toolkit');
+    await userEvent.type(screen.getByLabelText('Name'), 'Audit');
+    await userEvent.type(screen.getByLabelText('Address'), 'https://audit.example.com');
+    await userEvent.type(screen.getByLabelText('Import token'), 'sat-token');
+    await userEvent.click(screen.getByLabelText(/A person must allow every change/));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Audit', kind: 'security-audit', config: { baseUrl: 'https://audit.example.com' }, secret: 'sat-token', enabled: true, requireApproval: true }));
+  });
+});
+
 describe('the dashboard', () => {
   it.each([['en', 'Mock AI (no language model)'], ['fi', 'Mallitekoäly (ei kielimallia)']] as const)('names the kind of the provider in the language of the page (%s)', async (locale, name) => {
     const none = { active: 0, waiting: 0, paused: 0, pendingApprovals: 0, succeeded: 0, failed: 0, cancelled: 0, averageSeconds: null, tokensIn: 5, tokensOut: 5, cost: null, publishedWorkflows: 0, daily: [], failedSteps: [], agents: [], workflows: [] };

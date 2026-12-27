@@ -7,14 +7,14 @@ import { useAuth } from '../auth.tsx';
 import { Card, Check, Confirm, Empty, ErrorNotice, Field, Loading, Modal, Notice, PageHeader, ProblemText, useAction, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
-const KINDS: ConnectionKind[] = ['ollama', 'openai', 'confidentialpath', 'distributed-ai', 'http', 'webhook', 'rag', 'mock'];
+const KINDS: ConnectionKind[] = ['ollama', 'openai', 'confidentialpath', 'distributed-ai', 'http', 'webhook', 'security-audit', 'rag', 'mock'];
 const AI_FIELDS = ['baseUrl', 'defaultModel', 'embeddingModel', 'allowedModels', 'priceIn', 'priceOut'];
 /** The settings of each kind. The server checks the same. */
 const FIELDS: Record<ConnectionKind, string[]> = {
   mock: ['delayMs'], ollama: AI_FIELDS, openai: AI_FIELDS, confidentialpath: [...AI_FIELDS, 'dataClassification'], 'distributed-ai': [...AI_FIELDS, 'dataClassification'],
-  http: ['baseUrl', 'allowedMethods', 'authHeader', 'authPrefix'], webhook: ['url'], rag: ['url'],
+  http: ['baseUrl', 'allowedMethods', 'authHeader', 'authPrefix'], webhook: ['url'], rag: ['url'], 'security-audit': ['baseUrl'],
 };
-const EXAMPLE: Partial<Record<ConnectionKind, string>> = { ollama: 'http://ollama:11434', openai: 'https://api.example.com/v1', http: 'https://api.example.com', webhook: 'https://example.com/hooks/in', rag: 'https://rag.example.com/evaluate' };
+const EXAMPLE: Partial<Record<ConnectionKind, string>> = { ollama: 'http://ollama:11434', openai: 'https://api.example.com/v1', http: 'https://api.example.com', webhook: 'https://example.com/hooks/in', rag: 'https://rag.example.com/evaluate', 'security-audit': 'https://audit.example.com' };
 const NUMBERS = new Set(['priceIn', 'priceOut', 'delayMs']);
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const isAi = (k: ConnectionKind) => AI_KINDS.includes(k);
@@ -88,7 +88,7 @@ function ConnectionForm({ connection, onSaved, onClose }: { connection: Connecti
           );
         })}
         {kind !== 'mock' && (
-          <Field label={t(kind === 'webhook' ? 'connections.secret.webhook' : 'connections.secret')} optional={kind !== 'webhook'} hint={connection?.hasSecret ? t('connections.secretKeep') : undefined}>
+          <Field label={t(kind === 'webhook' || kind === 'security-audit' ? `connections.secret.${kind}` : 'connections.secret')} optional={kind !== 'webhook' && kind !== 'security-audit'} hint={connection?.hasSecret ? t('connections.secretKeep') : undefined}>
             {(p) => <input {...p} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />}
           </Field>
         )}

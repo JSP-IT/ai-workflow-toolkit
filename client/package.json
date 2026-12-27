@@ -1,6 +1,6 @@
 {
   "name": "@awt/client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@awt/shared": "0.1.0",
+    "@awt/shared": "0.2.0",
     "@xyflow/react": "^13.1.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

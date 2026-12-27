@@ -1,0 +1,29 @@
+# Ollama beside the application, for models of your own. Use it together with compose.yaml:
+#   docker compose -f compose.yaml -f compose.ollama.yaml up -d
+# The address of the connection is then http://ollama:11434. How to get a model: docs/installation.md.
+services:
+  app:
+    environment:
+      # What .env has, and ollama: it has no HTTPS of its own and a private address.
+      OUTBOUND_PRIVATE_HOSTS: ${OUTBOUND_PRIVATE_HOSTS:+${OUTBOUND_PRIVATE_HOSTS},}ollama
+
+  ollama:
+    image: ollama/ollama:0.40.26
+    restart: unless-stopped
+    # No port on the host: only the application reaches it.
+    volumes:
+      - models:/root/.ollama
+    # A model that does not fit is stopped instead of taking the memory of the whole computer.
+    mem_limit: ${OLLAMA_MEMORY:-4g}
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [web]
+
+volumes:
+  models:

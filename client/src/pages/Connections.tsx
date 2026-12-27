@@ -106,13 +106,13 @@ function ConnectionForm({ connection, onSaved, onClose }: { connection: Connecti
 
 function Test({ connection }: { connection: Connection }) {
   const { t } = useI18n();
-  const [result, setResult] = useState<{ ok: boolean; models?: string[]; code?: string; message?: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; models?: string[]; code?: string; message?: string; details?: unknown } | null>(null);
   const { busy, error, run } = useAction();
   return (
     <>
       <button type="button" className="btn btn--small" disabled={busy} aria-label={`${t('connections.test')}: ${connection.name}`} onClick={() => void run(async () => setResult(await api.post(`/connections/${connection.id}/test`)))}>{t('connections.test')}</button>
       <ErrorNotice error={error} />
-      {result && <Notice kind={result.ok ? 'success' : 'error'}>{result.ok ? <p>{t('connections.testOk', { models: result.models?.slice(0, 10).join(', ') || '–' })}</p> : <ProblemText problem={{ code: result.code!, message: result.message! }} />}</Notice>}
+      {result && <Notice kind={result.ok ? 'success' : 'error'}>{result.ok ? <p>{t('connections.testOk', { models: result.models?.slice(0, 10).join(', ') || '–' })}</p> : <ProblemText problem={{ code: result.code!, message: result.message!, details: result.details }} />}</Notice>}
     </>
   );
 }

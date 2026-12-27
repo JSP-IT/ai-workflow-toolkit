@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 import { AuthProvider } from '../src/auth.tsx';
 import { ticks } from '../src/components/charts.tsx';
@@ -163,6 +163,36 @@ describe('starting a run', () => {
     await userEvent.click(go);
     await waitFor(() => expect(started).toHaveBeenCalledWith('r9'));
     expect(calls.at(-1)!.body).toEqual({ input: { amount: '2.5' }, draft: false, dryRun: true });
+  });
+});
+
+describe('connections', () => {
+  afterEach(() => window.history.pushState(null, '', '/'));
+  const ollama = { id: 'c1', name: 'Ollama', kind: 'ollama', config: { baseUrl: 'http://ollama:11434' }, hasSecret: false, enabled: true, requireApproval: false };
+  it.each([
+    ['en', 'Try: Ollama', 'https_required', /^The address must begin with https:\/\/\. If ollama is in your own network, add it to the setting OUTBOUND_PRIVATE_HOSTS/],
+    ['fi', 'Kokeile: Ollama', 'https_required', /^Osoitteen on alettava https:\/\/\. Jos ollama on omassa verkossasi, lisää se palvelimen asetukseen OUTBOUND_PRIVATE_HOSTS/],
+    ['en', 'Try: Ollama', 'blocked_address', /If ollama is your own, add it to the setting OUTBOUND_PRIVATE_HOSTS/],
+    ['fi', 'Kokeile: Ollama', 'blocked_address', /Jos ollama on omasi, lisää se palvelimen asetukseen OUTBOUND_PRIVATE_HOSTS/],
+  ] as const)('tells which host to allow, and where (%s, %s, %s)', async (locale, button, code, text) => {
+    server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me('admin', locale), 'GET /connections': [ollama], 'POST /connections/c1/test': { ok: false, code, message: 'x', details: { host: 'ollama' } } });
+    window.history.pushState(null, '', '/connections');
+    show(<App />, locale);
+    await userEvent.click(await screen.findByRole('button', { name: button }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('gives the same help when an address cannot be saved, and without the name of the host', async () => {
+    let details: object | undefined = { host: 'nas' };
+    server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /connections': [ollama], 'POST /connections/c1/test': () => [400, { error: 'https_required', message: 'x', details }] });
+    window.history.pushState(null, '', '/connections');
+    show(<App />);
+    const button = await screen.findByRole('button', { name: 'Try: Ollama' });
+    await userEvent.click(button);
+    expect(await screen.findByText(/If nas is in your own network/)).toBeInTheDocument();
+    details = undefined;
+    await userEvent.click(button);
+    expect(await screen.findByText(/If the host of the address is in your own network/)).toBeInTheDocument();
   });
 });
 

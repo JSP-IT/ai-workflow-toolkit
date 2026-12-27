@@ -84,7 +84,7 @@ connections, MCP servers and the secrets of webhooks. Everything else stays as i
 | What you see | What to do |
 | --- | --- |
 | The outcome is not known | The connection broke after the request was sent. Check in the receiving system whether it arrived, and then try the run again if needed |
-| The address is not allowed | The host has a private address. Add it to `OUTBOUND_PRIVATE_HOSTS` if it is your own |
+| The address must begin with https://, or is in a private network | If the host is your own, add the name that the message gives to `OUTBOUND_PRIVATE_HOSTS` in `.env`, and run `docker compose up -d` |
 | A trigger shows an error | The workflow has no published version, or its inputs do not match what arrives |
 | A run waits | Open it: the page tells whether it waits for a person, a time or another workflow |
 | Forgotten password | `docker compose exec app node server/src/reset-password.ts name@example.com` prints a new one and ends the person's sessions |

@@ -31,9 +31,11 @@ export async function unique<T>(work: () => Promise<T>): Promise<T> {
 
 /** The error of a try-out, as an answer that people can act on. */
 const asProblem = (err: unknown) => {
-  if (err instanceof StepError || err instanceof OutboundError) return { ok: false as const, code: err.code, message: err.message };
+  if (err instanceof StepError || err instanceof OutboundError) return { ok: false as const, code: err.code, message: err.message, ...(err.details === undefined ? {} : { details: err.details }) };
   throw err;
 };
+
+const badAddress = (err: unknown) => (err instanceof OutboundError ? badRequest(err.code, err.message, err.details) : badRequest('bad_url', 'The address is not valid'));
 
 export function resourceRoutes(routes: Routes, ctx: AppContext): void {
   const { db, box, now, outbound } = ctx;
@@ -49,7 +51,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
       try {
         outbound.check(address);
       } catch (err) {
-        throw badRequest(err instanceof OutboundError ? err.code : 'bad_url', err instanceof Error ? err.message : 'The address is not valid');
+        throw badAddress(err);
       }
     }
     return parsed;
@@ -118,7 +120,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
   routes.add({
     method: 'POST', path: '/connections/{id}/test', tag: 'Connections', access: 'admin', summary: 'Try an AI connection', params: ID,
     description: 'Asks the provider for its models. Other kinds of connections are not tried, because a request could have an effect.',
-    response: z.object({ ok: z.boolean(), models: z.array(z.string()).optional(), code: z.string().optional(), message: z.string().optional() }),
+    response: z.object({ ok: z.boolean(), models: z.array(z.string()).optional(), code: z.string().optional(), message: z.string().optional(), details: Anything.optional() }),
     handler: async ({ auth, params }) => {
       const row = await one<ConnectionRow>(db, 'SELECT * FROM connections WHERE org_id = $1 AND id = $2', [auth.orgId, params.id]);
       if (!row) throw notFound();
@@ -238,7 +240,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
     try {
       outbound.check(url);
     } catch (err) {
-      throw badRequest(err instanceof OutboundError ? err.code : 'bad_url', err instanceof Error ? err.message : 'The address is not valid');
+      throw badAddress(err);
     }
   };
   const mcpUrl = z.union([z.literal(''), z.url().max(500)]);
@@ -289,7 +291,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
   routes.add({
     method: 'POST', path: '/mcp/servers/{id}/refresh', tag: 'MCP', access: 'admin', summary: 'Ask the server what it offers now', params: ID,
     description: 'Calls no tool. New and changed tools stay off until someone turns them on.',
-    response: z.object({ ok: z.boolean(), code: z.string().optional(), message: z.string().optional(), server: Server.optional() }),
+    response: z.object({ ok: z.boolean(), code: z.string().optional(), message: z.string().optional(), details: Anything.optional(), server: Server.optional() }),
     handler: async ({ auth, params }) => {
       const row = await serverOf(auth.orgId, params.id);
       if (!row.url) throw badRequest('bad_url', 'The server has no address');
@@ -354,8 +356,7 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
   const ai = aiAccess(db, outbound, box, false);
   const embedding = (key: string) => ({ key, timeoutMs: 120_000, signal: AbortSignal.timeout(180_000) });
   const asHttp = (err: unknown): never => {
-    if (err instanceof StepError) throw badRequest(err.code, err.message);
-    if (err instanceof OutboundError) throw badRequest(err.code, err.message);
+    if (err instanceof StepError || err instanceof OutboundError) throw badRequest(err.code, err.message, err.details);
     throw err;
   };
   routes.add({ method: 'GET', path: '/collections', tag: 'Knowledge', access: 'view', summary: 'Knowledge collections and their sources', response: z.array(Collection), handler: ({ auth }) => collections(auth.orgId, null) });

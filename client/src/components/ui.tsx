@@ -51,9 +51,12 @@ export function useLoader<T>(load: () => Promise<T>, deps: unknown[], every?: nu
 }
 
 /** What went wrong, in the language of the person. The technical message is in English, so it is behind a disclosure. */
-export function useErrorText(): (code: string, field?: string) => string {
+export function useErrorText(): (code: string, details?: unknown) => string {
   const { t, maybe } = useI18n();
-  return useCallback((code) => maybe(`error.${code}`) ?? t('error.generic'), [t, maybe]);
+  return useCallback((code, details) => {
+    const host = details && typeof details === 'object' && 'host' in details && typeof details.host === 'string' ? details.host : t('error.host');
+    return maybe(`error.${code}`, { host }) ?? t('error.generic');
+  }, [t, maybe]);
 }
 
 export function ProblemText({ problem }: { problem: Problem }) {
@@ -61,7 +64,7 @@ export function ProblemText({ problem }: { problem: Problem }) {
   const text = useErrorText();
   return (
     <div className="problem">
-      <p>{text(problem.code)}</p>
+      <p>{text(problem.code, problem.details)}</p>
       <details>
         <summary>{t('common.technical')}</summary>
         <p className="mono" lang="en">
@@ -80,7 +83,7 @@ export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => vo
   const e = error instanceof ApiError ? error : null;
   return (
     <Notice kind="error">
-      {e && e.code !== 'network' ? <ProblemText problem={{ code: status(e), message: detailed(e) }} /> : <p>{t(e ? 'error.network' : 'error.generic')}</p>}
+      {e && e.code !== 'network' ? <ProblemText problem={{ code: status(e), message: detailed(e), details: e.details }} /> : <p>{t(e ? 'error.network' : 'error.generic')}</p>}
       {retry && (
         <button type="button" className="btn btn--small" onClick={retry}>
           {t('common.retry')}

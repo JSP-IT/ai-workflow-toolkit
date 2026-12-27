@@ -15,12 +15,15 @@ export class OutboundError extends Error {
   readonly code: OutboundCode;
   /** False only when it is certain that the request never left. */
   readonly maybeSent: boolean;
+  /** The host that a person can allow in the settings of the server, when that would help. */
+  readonly details: { host: string } | undefined;
 
-  constructor(code: OutboundCode, message: string, maybeSent = false) {
+  constructor(code: OutboundCode, message: string, maybeSent = false, host?: string) {
     super(message);
     this.name = 'OutboundError';
     this.code = code;
     this.maybeSent = maybeSent;
+    this.details = host === undefined ? undefined : { host };
   }
 }
 
@@ -40,6 +43,7 @@ export function isPublicAddress(address: string): boolean {
   return family === 6 && !address.includes('%') && globalV6.check(address, 'ipv6') && !blocked.check(address, 'ipv6');
 }
 
+const notAllowed = (host: string) => new OutboundError('blocked_address', `The address of ${host} is private, and OUTBOUND_PRIVATE_HOSTS does not have ${host}`, false, host);
 const matches = (host: string, patterns: string[]) => patterns.some((p) => (p.startsWith('*.') ? host.endsWith(p.slice(1)) : host === p));
 const hostOf = (url: URL) => url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
 
@@ -103,7 +107,7 @@ export function createOutbound(config: OutboundConfig, resolve: typeof dnsLookup
       const usable = isPrivateHost(hostname.toLowerCase()) ? addresses : addresses.filter((a) => isPublicAddress(a.address));
       // One private address among public ones is enough to refuse: that is how rebinding looks.
       if (usable.length === 0 || usable.length < addresses.length) {
-        return callback(new OutboundError('blocked_address', 'The host has an address that is not allowed') as NodeJS.ErrnoException, '', 0);
+        return callback(notAllowed(hostname.toLowerCase()) as NodeJS.ErrnoException, '', 0);
       }
       if (options.all) (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, usable);
       else callback(null, usable[0]!.address, usable[0]!.family);
@@ -124,8 +128,8 @@ export function createOutbound(config: OutboundConfig, resolve: typeof dnsLookup
     if (config.allowedHosts.length > 0 && !isPrivate && !matches(host, config.allowedHosts)) {
       throw new OutboundError('blocked_host', 'The host is not in the list of allowed hosts');
     }
-    if (url.protocol === 'http:' && !isPrivate) throw new OutboundError('https_required', 'The address must begin with https://');
-    if (isIP(host) && !isPrivate && !isPublicAddress(host)) throw new OutboundError('blocked_address', 'The address is not allowed');
+    if (url.protocol === 'http:' && !isPrivate) throw new OutboundError('https_required', `The address must begin with https://, unless OUTBOUND_PRIVATE_HOSTS has ${host}`, false, host);
+    if (isIP(host) && !isPrivate && !isPublicAddress(host)) throw notAllowed(host);
     return url;
   };
 

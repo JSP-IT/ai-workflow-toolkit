@@ -7,8 +7,8 @@ Everything here is optional. The application works on its own with the mock prov
 | Ollama | Language models and embeddings of your own | Ollama's `/api/chat`, `/api/embed` | A test server that follows the documentation |
 | OpenAI-compatible service | The same, local or in a cloud | `/chat/completions`, `/embeddings`, `/models` | A test server that follows the documentation |
 | [ConfidentialPath](#confidentialpath) | Rules on where data may go | OpenAI-compatible with `data_classification` | A test server that follows the documentation |
-| [Distributed AI Framework](#distributed-ai-framework) | AI work on several machines | Its REST API, `/api/v1/jobs` | **A mock only, not the real product** |
-| [Security Audit Toolkit](#security-audit-toolkit) | Reports of security assessments | Its JSON report, `security-audit-report` 1 | **Invented files only, not real exports** |
+| [Distributed AI Framework](#distributed-ai-framework) | AI work on several machines | Its REST API, `/api/v1/jobs` | Its demo of version 0.1.0, with the mock model of the demo |
+| [Security Audit Toolkit](#security-audit-toolkit) | Reports of security assessments | Its JSON report, `security-audit-report` 1 | Reports exported from version 0.1.0 with its demonstration data |
 | [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit) | Signed webhooks, both ways | `TimestampedHmacSha256V1` | Its documented signature |
 | [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio) | Measuring and using a RAG system | `rag-evaluation/1` | Its documented contract |
 | [mcp-capability-registry](https://github.com/JSP-IT/mcp-capability-registry) | Following changes of MCP servers | Its inventory file | Its documented format |
@@ -50,8 +50,11 @@ token with the role operator. One AI step becomes one job with one item:
 The inputs are removed from the framework when the job ends (`discardInputs`). The framework has no workload in which a
 model can use tools, so an agent that has tools needs another connection.
 
-> The adapter was written from the published OpenAPI document of version 0.1 and tested with a mock of it. It has not been
-> run against the real product.
+A model that no computer of the framework has does not fail at once: the job waits for one until the time limit of the step.
+
+> The adapter has been run against the real controller and the three workers of the framework's demo: text, an answer in a
+> given form, embeddings, a repeated request, a time limit and cancelling. The demo has a mock model, so real models have not
+> been tried through it. The automatic tests use a mock of the API.
 
 ## Knowledge from a RAG system
 
@@ -100,4 +103,5 @@ The step *Read a security report* reads its JSON report and picks out the risks 
 of findings (`security-audit-findings`) and other JSON work too, when they have a list called `risks`, `findings` or `issues`
 whose items have a title and a severity. The severities are those of the report: nothing is judged again.
 
-> The format was read from the source of version 0.1 and tested with invented files.
+Both the technical report and the executive summary work, in either language. The step reads a file or a value that you give:
+it does not fetch the report by itself.

@@ -76,8 +76,8 @@ Ollama, OpenAI-compatible services, MCP servers, HTTP APIs, and the documented c
 [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio),
 [mcp-capability-registry](https://github.com/JSP-IT/mcp-capability-registry) and
 [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit). There are also adapters for ConfidentialPath, Distributed AI
-Framework and Security Audit Toolkit. The last two have been tested only with mocks and invented files. See
-[Integrations](docs/integrations.md) for what each one does and how it has been tested.
+Framework and Security Audit Toolkit. The last two have been tried with version 0.1.0 of both and their
+demonstration data. See [Integrations](docs/integrations.md) for what each one does and how it has been tested.
 
 ## Good to know
 

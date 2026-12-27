@@ -138,6 +138,20 @@ jobs:
             echo "::error::The server started with an invalid SECRET_KEY"; exit 1
           fi
           grep -q 'SECRET_KEY must be 32 bytes' out.txt
+      - name: The file for Ollama adds its host to those of the person, and publishes no port
+        run: |
+          check() {
+            OUTBOUND_PRIVATE_HOSTS="$1" docker compose -f compose.yaml -f compose.ollama.yaml config --format json | node -e '
+              const assert = require("node:assert/strict");
+              const { app, ollama } = JSON.parse(require("node:fs").readFileSync(0, "utf8")).services;
+              assert.equal(app.environment.OUTBOUND_PRIVATE_HOSTS, process.argv[1]);
+              assert.equal(ollama.ports, undefined);
+              assert.deepEqual(Object.keys(ollama.networks), ["web"]);
+              assert.match(ollama.image, /:[0-9.]+$/);
+              assert.ok(Number(ollama.mem_limit) > 0);' "$2"
+          }
+          check '' ollama
+          check host.docker.internal,nas host.docker.internal,nas,ollama
       - name: Log of a failure
         if: failure()
         run: docker compose logs --tail 100

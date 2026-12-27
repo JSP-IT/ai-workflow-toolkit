@@ -38,6 +38,8 @@ export const CONNECTION_CONFIG = {
   }),
   webhook: z.strictObject({ url }),
   rag: z.strictObject({ url }),
+  /** Security Audit Toolkit, without /api/v1. The credential is an import token. */
+  'security-audit': z.strictObject({ baseUrl: url }),
 } satisfies Record<ConnectionKind, z.ZodType>;
 
 export interface AiConfig {

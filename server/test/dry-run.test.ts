@@ -16,6 +16,7 @@ const connect = async (kind: string, config: object, secret?: string) => {
 const http = await connect('http', { baseUrl: other.url, allowedMethods: ['GET', 'POST'] }, 'key');
 const hook = await connect('webhook', { url: `${other.url}/hook` }, Buffer.alloc(32, 1).toString('base64'));
 const rag = await connect('rag', { url: `${other.url}/rag` });
+const audit = await connect('security-audit', { baseUrl: other.url }, 'token');
 const openai = await connect('openai', { baseUrl: `${other.url}/ai`, defaultModel: 'm' });
 const tools = (await o.admin('POST', '/mcp/servers', { name: 'Tools', url: `${other.url}/mcp`, inventory: { tools: [{ name: 'pay', inputSchema: { type: 'object' } }] } })).body;
 const mcp = tools.tools[0].id as string;
@@ -37,9 +38,10 @@ const all = await publish(o, 'Everything', flow(
     node('rag', 'ai.rag', { source: 'external', connectionId: rag, question: 'What?' }),
     node('delay', 'flow.delay', { seconds: 86_400 }),
     node('sub', 'flow.subworkflow', { workflowId: child }),
+    node('findings', 'findings.send', { connectionId: audit, title: 'Review', findings: '[{severity: "high", title: "Old sign-in", code: "X", detail: "y", category: "mfa"}]' }),
     node('tell', 'notify', { title: 'Hello' }),
   ],
-  'start>ai, ai>ask, ask:approved>get, get>post, post>hook, hook>tool, tool>agent, agent>rag, rag>delay, delay>sub, sub>tell',
+  'start>ai, ai>ask, ask:approved>get, get>post, post>hook, hook>tool, tool>agent, agent>rag, rag>delay, delay>sub, sub>findings, findings>tell',
 ));
 
 describe('a dry run', () => {
@@ -57,6 +59,7 @@ describe('a dry run', () => {
 
     expect(step(run, 'ai')).toMatchObject({ provider: 'mock' });
     expect(step(run, 'post').output).toMatchObject({ simulated: true, request: { method: 'POST', body: { a: 1 } } });
+    expect(step(run, 'findings')).toMatchObject({ input: { findings: [{ severity: 'high' }] }, output: { simulated: true, importId: null, count: 1 } });
     expect(step(run, 'ask').output).toMatchObject({ decision: 'approved', simulated: true });
     // Only the names in the bodies, which belong to the receiver, have no words of the application.
     expect(rawNames(run)).toEqual(['hook input: body.a', 'hook output: request.body.a', 'post input: body.a', 'post output: request.body.a']);

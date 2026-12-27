@@ -19,7 +19,8 @@ describe('the database', () => {
     expect(tables.map((t) => t.name)).toEqual(['organizations', 'schema_migrations', 'users']);
   });
 
-  it('answers in the form that the documentation promises', async () => {
+  // The time goes to the sample data, which is a month of real runs.
+  it('answers in the form that the documentation promises', { timeout: 60_000 }, async () => {
     const sample = await world();
     const specs = (sample.app as unknown as { specs: RouteSpec[] }).specs;
     await addSampleData(sample.app.context, 'en');

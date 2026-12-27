@@ -100,6 +100,12 @@ test('a change can be undone and done again, and a reload keeps the draft', asyn
   await page.reload();
   await expect(canvas().locator('.react-flow__node')).toHaveCount(4);
   await expect(canvas().locator('.react-flow__edge')).toHaveCount(3);
+  // A change that is undone before it was saved leaves nothing to save.
+  await canvas().locator('.react-flow__node').last().click();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Control+z');
+  await expect(canvas().locator('.react-flow__node')).toHaveCount(4);
+  await expect(page.getByText('Draft saved')).toBeVisible();
 });
 
 test('a test run shows its progress on the canvas', async () => {

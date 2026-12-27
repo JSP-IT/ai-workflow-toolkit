@@ -9,12 +9,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - An AI step that repeats for a list sends the whole list to Distributed AI Framework as one job, so that several computers
   work on it at the same time. Results stay in order, errors are told for each item, and only the failed items are done again.
+- A connection to Security Audit Toolkit and a step that sends a list of findings there as one report, at most once and, if
+  the administrator wants, only after a person has allowed it.
 
 ### Fixed
 
 - Stopping the server no longer cancels the job that a step waits for in Distributed AI Framework.
 - A new attempt after a time limit or an answer in the wrong form starts a new job in Distributed AI Framework. It used to get
   the cancelled job or the same answer back.
+- The editor no longer says "Not saved yet" when a change was undone before it was saved.
 
 ## [0.1.0] - 2026-12-27
 

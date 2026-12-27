@@ -19,7 +19,9 @@ const WORDS: Readonly<Record<string, Text>> = {
   count: t('Number', 'Määrä'),
   critical: t('Critical', 'Kriittinen'),
   data: t('Data', 'Tiedot'),
+  date: t('Date', 'Päivä'),
   decision: t('Decision', 'Päätös'),
+  detail: t('Description', 'Kuvaus'),
   document: t('Document', 'Asiakirja'),
   due: t('By', 'Viimeistään'),
   error: t('Error', 'Virhe'),
@@ -28,6 +30,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   expired: t('The time ran out', 'Aika loppui'),
   expression: t('Calculation', 'Laskutoimitus'),
   failed: t('Failed', 'Epäonnistuneet'),
+  findings: t('Findings', 'Havainnot'),
   format: t('Form', 'Muoto'),
   high: t('High', 'Korkea'),
   id: t('Id', 'Tunniste'),
@@ -108,6 +111,6 @@ export function choiceOf(type: string, side: Side, path: string, value: string, 
   if (isForeign(type, side, at)) return null;
   const known = nodeType(type);
   if (side === 'output' && at === 'decision') return known?.outputs.find((o) => o.id === value)?.label ?? null;
-  if (type === 'data.security_report' && at.endsWith('.severity')) return Object.hasOwn(WORDS, value) ? WORDS[value]! : null;
+  if ((type === 'data.security_report' || type === 'findings.send') && at.endsWith('.severity')) return Object.hasOwn(WORDS, value) ? WORDS[value]! : null;
   return side === 'input' ? (known?.fields.find((f) => f.key === at)?.options?.find((o) => o.value === value)?.label ?? null) : null;
 }

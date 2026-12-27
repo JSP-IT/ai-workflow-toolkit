@@ -75,7 +75,12 @@ function useAutosave(id: string, first: Workflow, present: Definition, active: b
   }, [id]);
 
   useEffect(() => {
-    if (!active || present === saved.current || stopped.current) return;
+    if (!active || stopped.current) return;
+    if (present === saved.current) {
+      // The change was undone before it was sent. A save that is on its way tells its own result.
+      if (!running.current) setState('saved');
+      return;
+    }
     setState('unsaved');
     const timer = setTimeout(() => void flush().catch(() => undefined), 800);
     return () => clearTimeout(timer);

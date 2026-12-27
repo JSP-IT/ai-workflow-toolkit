@@ -430,6 +430,23 @@ Reaches something outside the application, so a dry run only shows what it would
 
 Gives: `status` (Status code).
 
+### Send findings to Security Audit Toolkit
+
+`findings.send` · Finnish: Lähetä havainnot Tietoturvakatselmukseen
+
+Sends a list of findings as one report. A person decides there what becomes a risk.
+
+Reaches something outside the application, so a dry run only shows what it would have sent.
+
+| Setting | Name | Kind | |
+| --- | --- | --- | --- |
+| `connectionId` | Connection | connection | required |
+| `title` | Title of the report | template | required |
+| `findings` | Findings (a list) | expression | required |
+| `source` | Source | template | default `AI Workflow Toolkit` |
+
+Gives: `importId` (Id of the import), `count` (Number of findings), `alreadyThere` (The same report was there already).
+
 ### Use an MCP tool
 
 `mcp.tool` · Finnish: Käytä MCP-työkalua

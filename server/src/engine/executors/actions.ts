@@ -1,6 +1,8 @@
 import { asText, evaluate } from '@awt/shared';
+import { joinUrl } from '../../ai/http.ts';
 import { canonical } from '../../canonical.ts';
 import { StepError } from '../../errors.ts';
+import { findingsFile, findingsForm } from '../../integrations/security-findings.ts';
 import { signedHeaders } from '../../integrations/webhook.ts';
 import { secretContext, useConnection } from '../../services/connections.ts';
 import { schemaErrors } from '../../services/schema.ts';
@@ -107,6 +109,52 @@ const webhook: Executor = async (c) => {
   return { done: true, output: result };
 };
 
+const sendFindings: Executor = async (c) => {
+  const connection = await useConnection(c.db, c.run.org_id, c.node.config.connectionId, ['security-audit']);
+  // The day of the run and not of the attempt, so that every attempt sends the same file.
+  const file = findingsFile({ title: c.text('title'), source: c.text('source'), date: new Date(c.run.started_at), findings: evaluate(asText(c.node.config.findings), c.scope, c.now()) });
+  const form = findingsForm(file, `findings-${c.run.id}.json`);
+  const { title, source, date, findings } = file;
+  const shown = { connection: connection.name, title, source: source ?? '', date, findings };
+  c.showInput(shown);
+  const count = findings.length;
+  if (c.run.dry_run) return { done: true, output: { simulated: true, importId: null, count, alreadyThere: false } };
+  if (!connection.secret) throw new StepError('secret_missing', `The connection ${connection.name} has no import token`);
+  const wait = permission(c, connection.require_approval, `${title} → ${connection.name}`, shown);
+  if (wait) return wait;
+  const secret = c.box.open(connection.secret, secretContext('connections', connection.id));
+  const url = joinUrl(asText(connection.config.baseUrl), '/api/v1/ingest');
+  // The receiver does not know the key, but it refuses a file that it already has.
+  const result = await performOnce(c, { target: `sha256:${form.sha256} POST ${url}`, repeatable: 'same' }, async () => {
+    const res = await c.outbound.request({
+      url,
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': form.contentType },
+      body: form.body,
+      timeoutMs: c.timeoutMs,
+      maxBytes: 64 * 1024,
+      signal: c.signal,
+    });
+    let answer: Record<string, unknown> = {};
+    try {
+      answer = (JSON.parse(res.text) as Record<string, unknown> | null) ?? {};
+    } catch {
+      // Something else answered, such as a proxy. The status tells enough.
+    }
+    if (res.status === 409 && answer.code === 'imported_before') return { effect: 'done', result: { importId: null, count, alreadyThere: true } };
+    if (res.status >= 200 && res.status < 300 && typeof answer.id !== 'string') {
+      // For example the page of a proxy that asks to sign in.
+      return { effect: 'unknown', error: new StepError('receiver_answer', 'The answer is not that of Security Audit Toolkit') };
+    }
+    const outcome = outcomeOf(res.status, { importId: answer.id, count, alreadyThere: false }, false);
+    if (outcome.error && typeof answer.title === 'string') {
+      outcome.error = new StepError('http_status', `${outcome.error.message}: ${answer.title.slice(0, 300)}`, { retryable: outcome.error.retryable, details: { status: res.status, code: asText(answer.code).slice(0, 100) } });
+    }
+    return outcome;
+  });
+  return { done: true, output: result };
+};
+
 const mcp: Executor = async (c) => {
   const tool = await allowedTool(c.db, c.run.org_id, asText(c.node.config.toolId), 'workflow');
   const args = (c.value('arguments') as Record<string, unknown> | undefined) ?? {};
@@ -123,4 +171,4 @@ const mcp: Executor = async (c) => {
   return { done: true, output: { text: answer.text, data: answer.data, ...(c.run.dry_run ? { simulated: true } : {}) } };
 };
 
-export const actionExecutors: Record<string, Executor> = { 'http.request': http, 'webhook.send': webhook, 'mcp.tool': mcp };
+export const actionExecutors: Record<string, Executor> = { 'http.request': http, 'webhook.send': webhook, 'findings.send': sendFindings, 'mcp.tool': mcp };

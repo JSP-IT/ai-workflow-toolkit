@@ -13,27 +13,30 @@ export interface Outcome {
 /**
  * Does something outside the application at most once, as far as that can be known. The intention is stored before the
  * request is sent. If the server stops in between, the next attempt sees the intention without a result: it then sends
- * again only when the receiver removes duplicates by the key, and otherwise stops and lets a person decide.
+ * again only when the receiver removes duplicates by the key, and otherwise stops and lets a person decide. A receiver that
+ * recognises the content instead of the key ("same") gets it again only when the target, which names the content, is as before.
  */
 export async function performOnce(
   c: StepContext,
-  options: { target: string; repeatable: boolean; suffix?: string },
+  options: { target: string; repeatable: boolean | 'same'; suffix?: string },
   send: (key: string) => Promise<Outcome>,
 ): Promise<unknown> {
   const key = options.suffix ? `${c.key}:${options.suffix}` : c.key;
-  const values = [key, c.run.org_id, c.run.id, c.step.id, options.target.slice(0, 500), c.now()];
+  const target = options.target.slice(0, 500);
+  const values = [key, c.run.org_id, c.run.id, c.step.id, target, c.now()];
   const { rowCount } = await c.db.query(
     `INSERT INTO external_actions (key, org_id, run_id, step_id, target, status, started_at) VALUES ($1, $2, $3, $4, $5, 'started', $6)
      ON CONFLICT (key) DO NOTHING`,
     values,
   );
   if (rowCount === 0) {
-    const earlier = (await one<{ status: string; result: unknown }>(c.db, 'SELECT status, result FROM external_actions WHERE key = $1', [key]))!;
+    const earlier = (await one<{ status: string; result: unknown; target: string }>(c.db, 'SELECT status, result, target FROM external_actions WHERE key = $1', [key]))!;
     if (earlier.status === 'completed') return earlier.result;
-    if ((earlier.status === 'started' || earlier.status === 'unknown') && !options.repeatable) {
+    const repeatable = options.repeatable === 'same' ? earlier.target === target : options.repeatable;
+    if ((earlier.status === 'started' || earlier.status === 'unknown') && !repeatable) {
       throw new StepError('outcome_unknown', 'An earlier attempt may already have reached the receiver, so it is not sent again. Check there, and then run the workflow again if needed.');
     }
-    await c.db.query("UPDATE external_actions SET status = 'started', started_at = $2 WHERE key = $1", [key, c.now()]);
+    await c.db.query("UPDATE external_actions SET status = 'started', started_at = $2, target = $3 WHERE key = $1", [key, c.now(), target]);
   }
   let outcome: Outcome;
   try {

@@ -9,6 +9,7 @@ Everything here is optional. The application works on its own with the mock prov
 | [ConfidentialPath](#confidentialpath) | Rules on where data may go | OpenAI-compatible with `data_classification` | A test server that follows the documentation |
 | [Distributed AI Framework](#distributed-ai-framework) | AI work on several machines | Its REST API, `/api/v1/jobs` | Its demo of version 0.1.0, with the mock model of the demo |
 | [Security Audit Toolkit](#security-audit-toolkit) | Reports of security assessments | Its JSON report, `security-audit-report` 1 | Reports exported from version 0.1.0 with its demonstration data |
+| [Security Audit Toolkit](#sending-findings) | Sending findings for review | `security-audit-findings` 1 to `POST /api/v1/ingest` | Its released image 0.1.0: imports, a lost answer, an approval and a wrong token |
 | [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit) | Signed webhooks, both ways | `TimestampedHmacSha256V1` | Its documented signature |
 | [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio) | Measuring and using a RAG system | `rag-evaluation/1` | Its documented contract |
 | [mcp-capability-registry](https://github.com/JSP-IT/mcp-capability-registry) | Following changes of MCP servers | Its inventory file | Its documented format |
@@ -134,3 +135,35 @@ whose items have a title and a severity. The severities are those of the report:
 
 Both the technical report and the executive summary work, in either language. The step reads a file or a value that you give:
 it does not fetch the report by itself.
+
+### Sending findings
+
+The step *Send findings to Security Audit Toolkit* sends a list of findings as one report. There the report becomes evidence,
+and a person decides which findings become risks.
+
+1. In Security Audit Toolkit make a token in *Settings → Import tokens*. It belongs to one organisation and allows nothing
+   else than imports.
+2. Here an administrator makes a connection of the kind *Security Audit Toolkit* with its address, without `/api/v1`, and the
+   token. With *A person must allow every change* the step waits for an approval that shows all the findings.
+3. Give the step a title and an expression that gives the list. This takes the open risks of another report:
+
+```text
+map(filter(steps.read.open, it.severity != "info"), { severity: it.severity, code: it.id, title: it.title, detail: it.recommendation })
+```
+
+| Field of a finding | |
+| --- | --- |
+| `title` | Required |
+| `severity` | Required: `low`, `medium`, `high` or `critical` |
+| `code`, `detail` | Optional texts |
+| `category` | Optional: `iam`, `mfa`, `backup-recovery`, `update-management`, `endpoint-security`, `data-retention`, `encryption`, `admin-privileges`, `logging-monitoring`, `incident-response`, `supply-chain`, `business-continuity` or `awareness`. Without it the receiver uses `endpoint-security` |
+
+- One wrong finding stops the step before anything is sent. The error tells which one and why. Other fields are left out.
+- At most 5,000 findings and 10 MB. The receiver shortens long texts: a title has 300 characters and a detail 2,000.
+- An empty list is sent too, because a review without findings is also a result. Put a condition before the step if you do
+  not want that.
+- The date of the report is the day when the run started, in UTC.
+- The receiver refuses a file that it already has. So when an answer is lost, the step sends the same file again, and it is
+  imported once. The result `alreadyThere` is then true, and `importId` is null. If the content has changed between the
+  attempts, for example because the title has `now()`, nothing more is sent and a person has to check.
+- A dry run sends nothing. It checks the list and shows what would have been sent.

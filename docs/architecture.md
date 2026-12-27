@@ -58,6 +58,9 @@ If the program stops between the request and its answer, the next attempt finds 
 again only when the step says that the receiver recognises the key. Otherwise the step stops with "the outcome is not
 known", because only a person can check whether the receiver acted. An invoice is not sent twice by accident.
 
+A receiver may recognise the content instead of the key, as Security Audit Toolkit does with a file. Then the checksum of the
+content is stored with the intention, and only the same content is sent again.
+
 ### Dry run
 
 A dry run replaces the outbound gate with one that refuses every connection. AI steps use the mock provider, approvals

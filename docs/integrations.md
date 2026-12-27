@@ -75,7 +75,7 @@ one. The answers of the others are kept:
 - A new attempt, automatic or by *Try again from the failure*, does only the items that failed. A retry by a person does the
   whole list again if another step had failed too.
 - An answer that does not follow the schema and a time limit are tried again automatically. An item that the framework
-  itself gave up is not, because the framework has already tried it several times.
+  itself gave up does not alone cause a new attempt, because the framework has already tried it several times.
 - With `onError` as `branch` or `continue` the next steps get `items`, which has null in the place of each failed item, and
   [`failed`](workflow-format.md#settings-of-every-step).
 - When every item fails for the same reason, such as a wrong token, that reason is the error of the step.

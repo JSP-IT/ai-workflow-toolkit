@@ -70,6 +70,12 @@ describe('settings', () => {
     expect(() => loadConfig({ ...good, SECRET_KEY: 'my-secret-value' })).not.toThrow(/my-secret-value/);
     expect(() => loadConfig({ ...good, PORT: 'x' })).toThrow(/PORT/);
   });
+  it('takes a setup code that is long enough, and never shows a wrong one', () => {
+    expect(loadConfig({ ...good, SETUP_CODE: ' 0123456789abcdef ' }).setupCode).toBe('0123456789abcdef');
+    expect(loadConfig({ ...good, SETUP_CODE: '' }).setupCode).toBe('');
+    expect(() => loadConfig({ ...good, SETUP_CODE: 'too-short' })).toThrow(/SETUP_CODE must have 16 to 100 characters/);
+    expect(() => loadConfig({ ...good, SETUP_CODE: 'too-short' })).not.toThrow(/too-short/);
+  });
 });
 
 describe('documents', () => {

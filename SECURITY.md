@@ -10,11 +10,11 @@ Security fixes go to the latest release.
 
 - **Authentication:** passwords are hashed with scrypt and have at least 10 characters. Ten failed sign-ins for an
   account or from an address stop new attempts for 15 minutes. The first administrator needs a code from the server's
-  log. Sessions, API keys and trigger tokens are random.
+  log or from the setting `SETUP_CODE`. Sessions, API keys and trigger tokens are random.
 - **Sessions:** an `HttpOnly`, `SameSite` cookie, `Secure` with `COOKIE_SECURE=true`. The database holds only the hash
   of the session. The account and the role are read again on every request, and a changed password ends the person's
   other sessions. A request that changes something also needs a header that other sites cannot send.
-- **Authorization:** four roles, checked on the server for every route. Every row belongs to one organisation, and an
+- **Authorization:** five roles, checked on the server for every route. Every row belongs to one organisation, and an
   object of another organisation gives the same answer as one that does not exist.
 - **What AI may do:** the engine enforces the permissions, tool allow-lists, budgets and approvals. Nothing that a model
   answers can widen them. Text from documents and models is data, never code: expressions run in a small evaluator of

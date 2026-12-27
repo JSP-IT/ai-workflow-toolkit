@@ -167,3 +167,23 @@ map(filter(steps.read.open, it.severity != "info"), { severity: it.severity, cod
   imported once. The result `alreadyThere` is then true, and `importId` is null. If the content has changed between the
   attempts, for example because the title has `now()`, nothing more is sent and a person has to check.
 - A dry run sends nothing. It checks the list and shows what would have been sent.
+
+## Together with other applications
+
+A common start page can carry the language and the appearance that a person chooses to all applications beside it, when they
+are names below the same domain, such as `workflows.example.com` and `audit.example.com`. No setting is needed here, and
+without a start page nothing changes.
+
+The start page makes the cookie `workbench_preferences` for the common domain, for example with the value
+`language=fi&theme=dark&domain=example.com`. It has nothing secret.
+
+| Part | Values |
+| --- | --- |
+| `language` | `en` or `fi` |
+| `theme` | `system`, `light` or `dark` |
+| `domain` | The domain that the cookie was made for |
+
+- When the page loads and when the person comes back to it, the values of the cookie are used instead of the application's
+  own choice. An unknown value is ignored. Text that is being written stays.
+- A choice that is made here is written into the cookie for the others, if the address of this page is in the `domain`.
+- This application never makes the cookie. It also saves the language for the person who is signed in, as always.

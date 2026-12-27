@@ -35,14 +35,15 @@ export async function addSampleData(ctx: AppContext, l: Locale): Promise<boolean
     ['Eero Editor', 'eero@example.com', 'editor'],
     ['Oona Operator', 'oona@example.com', 'operator'],
     ['Veikko Viewer', 'veikko@example.com', 'viewer'],
+    ['Anna Auditor', 'anna@example.com', 'auditor'],
   ] as const;
   const ids: string[] = [];
   for (const [name, email, role] of people) {
     ids.push((await one<{ id: string }>(db, 'INSERT INTO users (email, name, password_hash, locale, platform_admin, onboarding, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id', [email, name, hash, l, role === 'admin', '{}', now()]))!.id);
   }
-  const [admin, editor, operator, viewer] = ids as [string, string, string, string];
+  const [admin, editor, operator, viewer, auditor] = ids as [string, string, string, string, string];
   const orgId = await db.transaction((tx) => createOrganization(tx, t('Example Company Ltd', 'Esimerkkiyritys Oy'), admin, now(), t('Mock AI (no language model)', 'Jäljitelmätekoäly (ei kielimallia)')));
-  for (const [id, role] of [[editor, 'editor'], [operator, 'operator'], [viewer, 'viewer']]) await db.query('INSERT INTO memberships (org_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)', [orgId, id, role, now()]);
+  for (const [id, role] of [[editor, 'editor'], [operator, 'operator'], [viewer, 'viewer'], [auditor, 'auditor']]) await db.query('INSERT INTO memberships (org_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)', [orgId, id, role, now()]);
   await db.query("UPDATE organizations SET settings = settings || $2::jsonb WHERE id = $1", [orgId, json({ eventTypes: ['order.created'] })]);
 
   // Turned off, because there is nothing behind these addresses.

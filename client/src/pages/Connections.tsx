@@ -21,6 +21,7 @@ const isAi = (k: ConnectionKind) => AI_KINDS.includes(k);
 
 function ConnectionForm({ connection, onSaved, onClose }: { connection: Connection | null; onSaved: () => Promise<unknown>; onClose: () => void }) {
   const { t } = useI18n();
+  const readOnly = !useAuth().may('admin');
   const [kind, setKind] = useState<ConnectionKind>(connection?.kind ?? 'ollama');
   const [name, setName] = useState(connection?.name ?? '');
   const [config, setConfig] = useState<Record<string, unknown>>(connection?.config ?? {});
@@ -48,8 +49,9 @@ function ConnectionForm({ connection, onSaved, onClose }: { connection: Connecti
     <Modal title={connection?.name ?? t('connections.new')} onClose={onClose}>
       <form onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        if (!readOnly) void save();
       }}>
+        <fieldset className="plain" disabled={readOnly}>
         {!connection && (
           <Field label={t('connections.kind')}>
             {(p) => <select {...p} value={kind} onChange={(e) => {
@@ -87,17 +89,18 @@ function ConnectionForm({ connection, onSaved, onClose }: { connection: Connecti
             </Field>
           );
         })}
-        {kind !== 'mock' && (
+        {kind !== 'mock' && !readOnly && (
           <Field label={t(kind === 'webhook' || kind === 'security-audit' ? `connections.secret.${kind}` : 'connections.secret')} optional={kind !== 'webhook' && kind !== 'security-audit'} hint={connection?.hasSecret ? t('connections.secretKeep') : undefined}>
             {(p) => <input {...p} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />}
           </Field>
         )}
         {!isAi(kind) && kind !== 'rag' && <Check label={t('connections.requireApproval')} checked={requireApproval} onChange={setRequireApproval} />}
         <Check label={t('connections.enabled')} checked={enabled} onChange={setEnabled} />
+        </fieldset>
         <ErrorNotice error={error} />
         <div className="row row--end">
-          <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
-          <button className="btn btn--primary" disabled={busy}>{t('common.save')}</button>
+          <button type="button" className="btn" onClick={onClose}>{t(readOnly ? 'common.close' : 'common.cancel')}</button>
+          {!readOnly && <button className="btn btn--primary" disabled={busy}>{t('common.save')}</button>}
         </div>
       </form>
     </Modal>
@@ -143,6 +146,7 @@ export function Connections() {
               {c.hasSecret && <span className="chip">{t('connections.hasSecret')}</span>}
               {c.requireApproval && <span className="chip">{t('tools.requireApproval')}</span>}
             </div>
+            {may('inspect') && !may('admin') && <button type="button" className="btn btn--small" aria-label={`${t('connections.look')}: ${c.name}`} onClick={() => setEditing(c)}>{t('connections.look')}</button>}
             {may('admin') && (
               <div className="row">
                 {isAi(c.kind) && <Test connection={c} />}

@@ -25,9 +25,13 @@ docker compose logs app        # shows the setup code of the first administrator
 Open <http://localhost:8530>, give the setup code and make the first administrator and organisation. The mock AI provider
 is in use at first, so the templates run at once without any account.
 
+To choose the setup code yourself, for example in an automatic installation, set `SETUP_CODE` in `.env` before the first
+start (`openssl rand -hex 16`, at least 16 characters). It is then not written to the log. It works only until the first
+administrator has been made.
+
 **Only trying it out?** Set `SAMPLE_DATA=en` (or `fi`) before the first start. You get an invented company with
 workflows, runs and approvals. Sign in as `aino@example.com` with `sample-password`. The other people are `eero@`
-(editor), `oona@` (operator) and `veikko@` (viewer). The password is public, so never use this for real work.
+(editor), `oona@` (operator), `veikko@` (viewer) and `anna@` (auditor). The password is public, so never use this for real work.
 
 ## Without containers
 
@@ -107,6 +111,7 @@ cloud provider if you choose so. See [integrations.md](integrations.md).
 | --- | --- | --- |
 | `DATABASE_URL` | – | Set by Compose |
 | `SECRET_KEY` | – | 32 bytes in base64. Encrypts the credentials |
+| `SETUP_CODE` | – | The code of the first administrator, 16–100 characters. Without it the server writes a code to its log |
 | `HOST`, `PORT` | `127.0.0.1`, `8530` | With Compose, `PORT` is the port on this computer |
 | `MODE` | `all` | `api` without background work, `worker` with nothing else but `/api/health` |
 | `WORKER_CONCURRENCY` | `4` | Steps at the same time in one process |

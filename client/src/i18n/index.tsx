@@ -1,5 +1,6 @@
 import type { Locale, Text } from '@awt/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { onReturn, sharedPreferences } from '../preferences.ts';
 import { messages, type MessageKey } from './messages.ts';
 
 const STORAGE_KEY = 'awt.locale';
@@ -26,6 +27,8 @@ interface I18n {
 const I18nContext = createContext<I18n | null>(null);
 
 function initialLocale(): Locale {
+  const { language } = sharedPreferences();
+  if (language) return language;
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === 'en' || stored === 'fi') return stored;
@@ -59,6 +62,15 @@ export function I18nProvider({ children, locale: forced }: { children: ReactNode
       // Storage is not available.
     }
   }, []);
+  useEffect(() => {
+    if (forced) return;
+    const look = () => {
+      const shared = sharedPreferences().language;
+      if (shared) setLocale(shared);
+    };
+    look();
+    return onReturn(look);
+  }, [forced, setLocale]);
   const value = useMemo<I18n>(() => {
     const tag = locale === 'fi' ? 'fi-FI' : 'en-GB';
     const day = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'numeric', year: 'numeric' });

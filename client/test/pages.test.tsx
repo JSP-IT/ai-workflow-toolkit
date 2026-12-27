@@ -196,6 +196,43 @@ describe('connections', () => {
   });
 });
 
+describe('an auditor', () => {
+  afterEach(() => window.history.pushState(null, '', '/'));
+  const person = { id: 'u2', name: 'Oona', email: 'oona@example.com', role: 'operator', disabled: false };
+  const routes = {
+    'GET /auth/status': { setupRequired: false }, 'GET /me': me('auditor'), 'GET /members': [person], 'GET /audit': { total: 1, items: [{ id: 1, actor: 'Aino', action: 'sign_in', target: '', at: '2026-12-27T10:00:00Z' }] },
+    'GET /api-keys': [{ id: 'k1', name: 'Program', role: 'viewer', createdAt: '2026-12-27T10:00:00Z', expiresAt: null, lastUsedAt: null }],
+    'GET /connections': [{ id: 'c1', name: 'Shop', kind: 'http', config: { baseUrl: 'https://shop.example.com' }, hasSecret: true, enabled: true, requireApproval: true }],
+  };
+  it('sees the people, the keys and the log, and nothing to change them with', async () => {
+    server(routes);
+    window.history.pushState(null, '', '/settings');
+    show(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'People' }));
+    expect(await screen.findByRole('cell', { name: 'Operator' })).toBeInTheDocument();
+    for (const name of [/Add/, /Remove/]) expect(screen.queryByRole('button', { name })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'API keys' }));
+    expect(await screen.findByText('Program')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Revoke|Make a key/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Organisation' }));
+    expect(screen.getByLabelText('Name')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Audit log' }));
+    expect(await screen.findByRole('cell', { name: 'Aino' })).toBeInTheDocument();
+  });
+
+  it('can look at the settings of a connection but not change them', async () => {
+    server(routes);
+    window.history.pushState(null, '', '/connections');
+    show(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Settings: Shop' }));
+    expect(screen.getByLabelText('Address')).toBeDisabled();
+    expect(screen.getByLabelText('Address')).toHaveValue('https://shop.example.com');
+    expect(screen.queryByLabelText(/Credential/)).toBeNull();
+    for (const name of [/Save/, /Edit/, /Delete/, /New connection/]) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+});
+
 describe('a connection to Security Audit Toolkit', () => {
   afterEach(() => window.history.pushState(null, '', '/'));
   it('needs an address and an import token, and can ask a person first', async () => {

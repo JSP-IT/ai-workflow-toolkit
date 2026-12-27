@@ -84,6 +84,30 @@ test('the language and the appearance are kept, and no text of the other languag
   await expect(page.getByRole('heading', { name: 'Invoice processing' })).toBeVisible();
 });
 
+test('the language and the appearance of a common start page are used and given back', async ({ page, context }) => {
+  // A real browser with real domains: this application is one name below the domain of the start page.
+  const origin = app.url.replace('127.0.0.1', 'workflows.workbench.localhost');
+  const read = async () => new URLSearchParams((await context.cookies(origin)).find((c) => c.name === 'workbench_preferences')?.value);
+  const choose = (value: string) => context.addCookies([{ name: 'workbench_preferences', value, domain: '.workbench.localhost', path: '/', sameSite: 'Lax' }]);
+  await page.goto(origin);
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Suomi' }).click();
+  expect((await read()).size).toBe(0);
+
+  await choose('language=en&theme=dark&domain=workbench.localhost');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByLabel('Email').fill('half@');
+  await choose('language=fi&theme=light&domain=workbench.localhost');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fi');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByLabel('Sähköposti')).toHaveValue('half@');
+
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect.poll(async () => (await read()).toString()).toBe('language=en&theme=light&domain=workbench.localhost');
+});
+
 test('on a phone nothing is wider than the screen, and the menu opens', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
@@ -139,6 +163,21 @@ test('people see only what their role allows', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
   await expect(page.locator('.editor__library')).toHaveCount(0);
   const refused = await page.request.put(`${app.url}/api/v1/workflows/${workflow.id}/draft`, { headers: HEADERS, data: {} });
+  expect(refused.status()).toBe(403);
+});
+
+test('an auditor reads the log and the people, and changes nothing', async ({ page }) => {
+  await signIn(page, 'anna');
+  await page.goto(`${app.url}/settings`);
+  await page.getByRole('button', { name: 'People' }).click();
+  await expect(page.getByRole('row', { name: /anna@example.com Auditor/ })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('combobox')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Audit log' }).click();
+  await expect(page.getByRole('cell', { name: 'Signed in' }).first()).toBeVisible();
+  await page.goto(`${app.url}/connections`);
+  await page.getByRole('button', { name: 'Settings: Ollama' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Address')).toBeDisabled();
+  const refused = await page.request.patch(`${app.url}/api/v1/settings`, { headers: HEADERS, data: { name: 'x' } });
   expect(refused.status()).toBe(403);
 });
 

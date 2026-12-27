@@ -11,8 +11,8 @@ class Server {
   url = '';
   cookie = '';
 
-  constructor(databaseUrl: string) {
-    this.env = { PATH: process.env.PATH ?? '', DATABASE_URL: databaseUrl, SECRET_KEY: Buffer.alloc(32, 3).toString('base64'), PORT: '0' };
+  constructor(databaseUrl: string, more: Record<string, string> = {}) {
+    this.env = { ...more, PATH: process.env.PATH ?? '', DATABASE_URL: databaseUrl, SECRET_KEY: Buffer.alloc(32, 3).toString('base64'), PORT: '0' };
   }
 
   async start(): Promise<void> {
@@ -32,6 +32,8 @@ class Server {
   }
 
   end = async () => void (this.child && (await this.stop('SIGKILL')));
+
+  said = () => this.out;
 
   setupCode = () => this.wait(() => /setup code: (\S+)/.exec(this.out)?.[1]);
 
@@ -86,6 +88,20 @@ describe('a server that stops while a run waits for a person', () => {
     // The steps before the stop were done once.
     expect(run.events.filter((e: { type: string }) => e.type === 'step_started')).toHaveLength(4);
     expect(run.steps.map((s: { attempt: number }) => s.attempt)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('takes the setup code from its settings, and does not write it to the log', { timeout: 60_000 }, async () => {
+    const { url } = await emptyDatabase();
+    const code = 'a-code-of-my-own-42';
+    const server = new Server(url, { SETUP_CODE: code });
+    cleanup(server.end);
+    await server.start();
+    await server.wait(() => (server.said().includes('SETUP_CODE') ? true : undefined));
+    const wrong = await fetch(`${server.url}/api/v1/auth/setup`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'ai-workflow-toolkit' }, body: JSON.stringify({ code: 'a-code-of-my-own-43', organization: 'Firm', name: 'Admin', email: 'admin@example.com', password: 'a long password' }) });
+    expect(wrong.status).toBe(403);
+    await server.call('POST', '/auth/setup', { code, organization: 'Firm', name: 'Admin', email: 'admin@example.com', password: 'a long password' });
+    expect((await server.call('GET', '/me')).organization.role).toBe('admin');
+    expect(server.said()).not.toContain('a-code-of-my-own');
   });
 
   it('finishes a step that a killed server left in the middle', { timeout: 90_000 }, async () => {

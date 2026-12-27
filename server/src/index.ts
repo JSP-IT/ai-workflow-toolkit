@@ -52,7 +52,9 @@ if (config.mode !== 'api') {
 
 await app.listen({ host: config.host, port: config.port });
 app.log.info({ version: VERSION, mode: config.mode }, 'AI Workflow Toolkit is running');
-if (config.mode !== 'worker' && !(await one(db, 'SELECT 1 FROM users LIMIT 1'))) out(`\nThe first administrator is made in the browser with this setup code: ${setupCode}\n\n`);
+if (config.mode !== 'worker' && !(await one(db, 'SELECT 1 FROM users LIMIT 1'))) {
+  out(config.setupCode ? '\nThe first administrator is made in the browser with the code of the setting SETUP_CODE.\n\n' : `\nThe first administrator is made in the browser with this setup code: ${setupCode}\n\n`);
+}
 
 let stopping = false;
 const stop = async () => {

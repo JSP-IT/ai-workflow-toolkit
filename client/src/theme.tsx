@@ -1,11 +1,15 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
-export type ThemeChoice = 'light' | 'dark' | 'system';
+import { onReturn, sharedPreferences, sharePreference, type ThemeChoice } from './preferences.ts';
+
+export type { ThemeChoice };
 const STORAGE_KEY = 'awt.theme';
 
 const ThemeContext = createContext<{ theme: ThemeChoice; setTheme: (t: ThemeChoice) => void } | null>(null);
 
 function stored(): ThemeChoice {
+  const { theme } = sharedPreferences();
+  if (theme) return theme;
   try {
     const v = localStorage.getItem(STORAGE_KEY);
     if (v === 'light' || v === 'dark' || v === 'system') return v;
@@ -30,13 +34,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media?.removeEventListener?.('change', apply);
   }, [theme]);
 
-  const setTheme = (t: ThemeChoice) => {
+  const keep = useCallback((t: ThemeChoice) => {
     setThemeState(t);
     try {
       localStorage.setItem(STORAGE_KEY, t);
     } catch {
       // storage unavailable
     }
+  }, []);
+  useEffect(() => {
+    const look = () => {
+      const shared = sharedPreferences().theme;
+      if (shared) keep(shared);
+    };
+    look();
+    return onReturn(look);
+  }, [keep]);
+  const setTheme = (t: ThemeChoice) => {
+    keep(t);
+    sharePreference('theme', t);
   };
 
   return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;

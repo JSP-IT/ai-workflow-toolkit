@@ -26,6 +26,12 @@ const Env = z.object({
       if (key.length !== 32) ctx.addIssue({ code: 'custom', message: 'must be 32 bytes in base64, for example from: openssl rand -base64 32' });
       return key;
     }),
+  SETUP_CODE: z
+    .string()
+    .trim()
+    .default('')
+    // The code opens the whole installation to whoever is first, so one that can be guessed is not taken.
+    .refine((v) => v === '' || (v.length >= 16 && v.length <= 100), 'must have 16 to 100 characters, for example from: openssl rand -hex 16'),
   HOST: z.string().default('127.0.0.1'),
   PORT: int(8530, 0, 65_535),
   MODE: z.enum(['all', 'api', 'worker']).default('all'),
@@ -46,6 +52,8 @@ const Env = z.object({
 export interface Config {
   databaseUrl: string;
   secretKey: Buffer;
+  /** The code of the first administrator, or empty: then the server makes one and writes it to the log. */
+  setupCode: string;
   host: string;
   port: number;
   mode: 'all' | 'api' | 'worker';
@@ -83,6 +91,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return {
     databaseUrl: e.DATABASE_URL,
     secretKey: e.SECRET_KEY,
+    setupCode: e.SETUP_CODE,
     host: e.HOST,
     port: e.PORT,
     mode: e.MODE,

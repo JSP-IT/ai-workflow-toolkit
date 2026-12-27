@@ -48,7 +48,7 @@ export function accountRoutes(routes: Routes, ctx: AppContext): void {
   });
   routes.add({
     method: 'POST', path: '/auth/setup', tag: 'Account', access: 'public', summary: 'Make the first administrator and organisation',
-    description: 'Works only while there are no accounts. The code is in the log of the server.',
+    description: 'Works only while there are no accounts. The code is that of the setting SETUP_CODE, or in the log of the server.',
     body: z.strictObject({ code: z.string().max(100), organization: name, name, email, password, locale: locale.default('en') }), response: Ok,
     handler: async ({ body, request, reply }) => {
       if (limiter.blocked(request.ip, now())) throw new HttpError(429, 'too_many_attempts', 'Too many attempts. Try again later.');
@@ -177,7 +177,7 @@ export function accountRoutes(routes: Routes, ctx: AppContext): void {
 
   const Person = z.object({ id: z.uuid(), name: z.string(), email: z.string(), role, disabled: z.boolean() });
   routes.add({
-    method: 'GET', path: '/members', tag: 'People', access: 'admin', summary: 'People of the organisation', response: z.array(Person),
+    method: 'GET', path: '/members', tag: 'People', access: 'inspect', summary: 'People of the organisation', response: z.array(Person),
     handler: ({ auth }) => many(db, 'SELECT u.id, u.name, u.email, m.role, u.disabled FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 ORDER BY u.name', [auth.orgId]),
   });
   routes.add({
@@ -229,7 +229,7 @@ export function accountRoutes(routes: Routes, ctx: AppContext): void {
   });
 
   routes.add({
-    method: 'GET', path: '/api-keys', tag: 'API keys', access: 'admin', peopleOnly: true, summary: 'API keys that are in use',
+    method: 'GET', path: '/api-keys', tag: 'API keys', access: 'inspect', peopleOnly: true, summary: 'API keys that are in use',
     response: z.array(z.object({ id: z.uuid(), name: z.string(), role, createdAt: z.date(), expiresAt: z.date().nullable(), lastUsedAt: z.date().nullable() })),
     handler: ({ auth }) => many(db, 'SELECT id, name, role, created_at AS "createdAt", expires_at AS "expiresAt", last_used_at AS "lastUsedAt" FROM api_keys WHERE org_id = $1 AND revoked_at IS NULL ORDER BY name', [auth.orgId]),
   });
@@ -257,7 +257,7 @@ export function accountRoutes(routes: Routes, ctx: AppContext): void {
   });
 
   routes.add({
-    method: 'GET', path: '/audit', tag: 'Audit log', access: 'admin', summary: 'Who did what, the newest first',
+    method: 'GET', path: '/audit', tag: 'Audit log', access: 'inspect', summary: 'Who did what, the newest first',
     query: z.strictObject({ ...LIST, search: z.string().max(100).default('') }),
     response: z.object({ total: z.number(), items: z.array(z.object({ id: z.number(), actor: z.string(), action: z.string(), target: z.string(), targetId: z.string().nullable(), details: z.record(z.string(), z.unknown()), at: z.date() })) }),
     handler: async ({ auth, query }) => {

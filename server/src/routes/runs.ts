@@ -1,4 +1,4 @@
-import { atLeast, can, type Definition, type Role } from '@awt/shared';
+import { atLeast, can, levelsOf, type Definition, type Level, type Role } from '@awt/shared';
 import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -111,7 +111,7 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
 
   const APPROVAL = `a.id, a.run_id AS "runId", w.name AS workflow, s.node_name AS step, a.kind, a.title, a.instructions, a.data, a.editable, a.role, a.status, a.comment, a.decided_by_name AS "decidedBy", a.decided_at AS "decidedAt", a.due_at AS "dueAt", a.created_at AS "createdAt"
     FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflows w ON w.id = r.workflow_id JOIN steps s ON s.id = a.step_id`;
-  const showApproval = (role: Role, a: { data: unknown; title: string; role: Role; status: string }) => {
+  const showApproval = (role: Role, a: { data: unknown; title: string; role: Level; status: string }) => {
     // Those who decide must see what they decide about. Others see it like the rest of the run.
     const may = can(role, 'approve') && atLeast(role, a.role);
     return { ...a, mayDecide: may && a.status === 'pending', ...(may ? {} : { data: redact(a.data), title: redact(a.title) }) };
@@ -122,7 +122,7 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
     handler: async ({ auth, query }) => {
       const where = "a.org_id = $1 AND ($2 = '' OR (a.status = 'pending') = ($2 = 'pending')) AND ($3 = '' OR strpos(lower(a.title || ' ' || w.name), lower($3)) > 0)";
       const values = [auth.orgId, query.status, query.search];
-      const items = await many<{ data: unknown; title: string; role: Role; status: string }>(db, `SELECT ${APPROVAL} WHERE ${where} ORDER BY ${query.status === 'pending' ? 'a.created_at, a.id' : 'a.created_at DESC, a.id DESC'} LIMIT $4 OFFSET $5`, [...values, query.limit, query.offset]);
+      const items = await many<{ data: unknown; title: string; role: Level; status: string }>(db, `SELECT ${APPROVAL} WHERE ${where} ORDER BY ${query.status === 'pending' ? 'a.created_at, a.id' : 'a.created_at DESC, a.id DESC'} LIMIT $4 OFFSET $5`, [...values, query.limit, query.offset]);
       const total = await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflows w ON w.id = r.workflow_id WHERE ${where}`, values);
       return { total: total!.n, items: items.map((a) => showApproval(auth.role, a)) };
     },
@@ -131,7 +131,7 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
     method: 'GET', path: '/approvals/{id}', tag: 'Approvals', access: 'view', summary: 'One approval', params: ID, response: ApprovalDetail,
     description: '"labels" has what people see instead of the names in "data". Send the names, not the labels, when you decide.',
     handler: async ({ auth, params }) => {
-      const a = await one<{ data: unknown; title: string; role: Role; status: string }>(db, `SELECT ${APPROVAL} WHERE a.org_id = $1 AND a.id = $2`, [auth.orgId, params.id]);
+      const a = await one<{ data: unknown; title: string; role: Level; status: string }>(db, `SELECT ${APPROVAL} WHERE a.org_id = $1 AND a.id = $2`, [auth.orgId, params.id]);
       if (!a) throw notFound();
       const from = (await one<{ definition: Definition; pins: Pins; node: string; kind: string }>(db, 'SELECT v.definition, r.pins, s.node_id AS node, a.kind FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflow_versions v ON v.id = r.version_id JOIN steps s ON s.id = a.step_id WHERE a.id = $1', [params.id]))!;
       return { ...showApproval(auth.role, a), labels: from.kind === 'approval' ? ((await runLabels(db, from.definition, from.pins)).steps[from.node]?.input ?? {}) : {} };
@@ -225,19 +225,18 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
       return { runs: await fireEvent(engine, auth.orgId, { ...body, data: body.data ?? null }) };
     },
   });
-  const roles: Record<Role, string[]> = { viewer: ['viewer'], operator: ['viewer', 'operator'], editor: ['viewer', 'operator', 'editor'], admin: ['viewer', 'operator', 'editor', 'admin'] };
   routes.add({
     method: 'GET', path: '/notifications', tag: 'Notifications', access: 'view', peopleOnly: true, summary: 'Your notifications, the newest first', query: z.strictObject({ limit: LIST.limit }),
     response: z.object({ unread: z.number(), items: z.array(z.object({ id: z.uuid(), kind: z.string(), title: z.string(), message: z.string(), runId: z.uuid().nullable(), read: z.boolean(), createdAt: z.date() })) }),
     handler: async ({ auth, query }) => ({
-      unread: (await one<{ n: number }>(db, 'SELECT count(*)::int AS n FROM notifications WHERE org_id = $1 AND role = ANY($2) AND NOT $3 = ANY(read_by)', [auth.orgId, roles[auth.role], auth.userId]))!.n,
-      items: await many(db, 'SELECT id, kind, title, message, run_id AS "runId", $3 = ANY(read_by) AS read, created_at AS "createdAt" FROM notifications WHERE org_id = $1 AND role = ANY($2) ORDER BY created_at DESC, id DESC LIMIT $4', [auth.orgId, roles[auth.role], auth.userId, query.limit]),
+      unread: (await one<{ n: number }>(db, 'SELECT count(*)::int AS n FROM notifications WHERE org_id = $1 AND role = ANY($2) AND NOT $3 = ANY(read_by)', [auth.orgId, levelsOf(auth.role), auth.userId]))!.n,
+      items: await many(db, 'SELECT id, kind, title, message, run_id AS "runId", $3 = ANY(read_by) AS read, created_at AS "createdAt" FROM notifications WHERE org_id = $1 AND role = ANY($2) ORDER BY created_at DESC, id DESC LIMIT $4', [auth.orgId, levelsOf(auth.role), auth.userId, query.limit]),
     }),
   });
   routes.add({
     method: 'POST', path: '/notifications/read', tag: 'Notifications', access: 'view', peopleOnly: true, summary: 'Mark your notifications as read', response: Ok,
     handler: async ({ auth }) => {
-      await db.query('UPDATE notifications SET read_by = array_append(read_by, $3) WHERE org_id = $1 AND role = ANY($2) AND NOT $3 = ANY(read_by)', [auth.orgId, roles[auth.role], auth.userId]);
+      await db.query('UPDATE notifications SET read_by = array_append(read_by, $3) WHERE org_id = $1 AND role = ANY($2) AND NOT $3 = ANY(read_by)', [auth.orgId, levelsOf(auth.role), auth.userId]);
       return okay;
     },
   });

@@ -1,0 +1,139 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { startApp } from '../scripts/start-app.mjs';
+
+let app: Awaited<ReturnType<typeof startApp>>;
+test.beforeAll(async () => {
+  app = await startApp({ port: 8535, sample: 'en' });
+});
+test.afterAll(async () => app?.stop());
+
+const HEADERS = { 'X-Requested-With': 'ai-workflow-toolkit' };
+async function signIn(page: Page, who = 'aino') {
+  const res = await page.request.post(`${app.url}/api/v1/auth/login`, { headers: HEADERS, data: { email: `${who}@example.com`, password: 'sample-password' } });
+  expect(res.ok()).toBe(true);
+}
+const get = async (page: Page, path: string) => (await page.request.get(`${app.url}/api/v1${path}`)).json();
+const settled = async (page: Page) => {
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('heading').first()).toBeVisible();
+  await expect(page.locator('.loading')).toHaveCount(0);
+};
+
+test('every page is free of faults that axe finds, in light and in dark', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto(app.url);
+  await settled(page);
+  const check = async (where: string) => {
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.failureSummary?.split('\n')[1] ?? ''}`).join(' | ')}`), where).toEqual([]);
+  };
+  await check('sign-in');
+  await signIn(page);
+  const approval = (await get(page, '/approvals')).items.find((a: { editable: boolean }) => a.editable);
+  const workflow = (await get(page, '/workflows')).find((w: { name: string }) => w.name === 'Invoice processing');
+  const paths = ['/', '/workflows', `/workflows/${workflow.id}`, '/templates', '/runs', `/runs/${approval.runId}`, '/approvals', `/approvals/${approval.id}`, '/agents', '/knowledge', '/documents', '/tools', '/connections', '/settings'];
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((v) => localStorage.setItem('awt.theme', v), theme);
+    for (const path of paths) {
+      await page.goto(app.url + path);
+      await settled(page);
+      await check(`${path} ${theme}`);
+      if (path.startsWith('/workflows/')) {
+        await page.locator('.react-flow__node').nth(2).click();
+        await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
+        await check(`${path} with a step, ${theme}`);
+      }
+    }
+  }
+});
+
+test('the language and the appearance are kept, and no text of the other language is left', async ({ page }) => {
+  await signIn(page, 'eero');
+  await page.goto(app.url);
+  await page.getByRole('button', { name: 'Suomi' }).click();
+  await page.getByLabel('Ulkoasu').selectOption('dark');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fi');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Yleisnäkymä' })).toBeVisible();
+  await expect(page).toHaveTitle('Tekoälytyönkulut');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.goto(`${app.url}/templates`);
+  await expect(page.getByRole('heading', { name: 'Laskun käsittely' })).toBeVisible();
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { name: 'Invoice processing' })).toBeVisible();
+});
+
+test('on a phone nothing is wider than the screen, and the menu opens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const approval = (await get(page, '/approvals')).items[0];
+  for (const path of ['/', '/workflows', '/templates', '/runs', `/runs/${approval.runId}`, '/approvals', `/approvals/${approval.id}`, '/agents', '/knowledge', '/documents', '/tools', '/connections', '/settings']) {
+    await page.goto(app.url + path);
+    await settled(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(390);
+  }
+  await page.getByRole('button', { name: 'Open the menu' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Runs' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible();
+});
+
+test('a workflow can be changed with the keyboard alone', async ({ page }) => {
+  await signIn(page, 'eero');
+  const template = await page.request.post(`${app.url}/api/v1/workflows`, { headers: HEADERS, data: { name: 'Keyboard' } });
+  await page.goto(`${app.url}/workflows/${(await template.json()).id}`);
+  const nodes = page.locator('.react-flow__node');
+  await expect(nodes).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.skip')).toBeFocused();
+  await page.getByRole('button', { name: 'Generate text' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(nodes).toHaveCount(2);
+  const step = page.locator('.react-flow__node', { hasText: 'Generate text' });
+  await step.focus();
+  await page.keyboard.press('Enter');
+  const before = await step.boundingBox();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => (await step.boundingBox())!.y).toBeGreaterThan(before!.y);
+  // The connections of a step can be changed without the mouse.
+  await page.getByRole('button', { name: /Remove the connection/ }).or(page.locator('.react-flow__node', { hasText: 'Start' })).first().focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Remove the connection to Generate text' }).press('Enter');
+  await expect(page.locator('.react-flow__edge')).toHaveCount(0);
+  await page.getByLabel(/^Connect/).selectOption({ label: 'Generate text' });
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+  await step.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Delete');
+  await expect(nodes).toHaveCount(1);
+});
+
+test('people see only what their role allows', async ({ page }) => {
+  await signIn(page, 'veikko');
+  await page.goto(`${app.url}/workflows`);
+  await settled(page);
+  await expect(page.getByRole('link', { name: 'New workflow' })).toHaveCount(0);
+  const [workflow] = await get(page, '/workflows');
+  await page.goto(`${app.url}/workflows/${workflow.id}`);
+  await expect(page.getByText('You can look at this workflow.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
+  await expect(page.locator('.editor__library')).toHaveCount(0);
+  const refused = await page.request.put(`${app.url}/api/v1/workflows/${workflow.id}/draft`, { headers: HEADERS, data: {} });
+  expect(refused.status()).toBe(403);
+});
+
+test('an exported workflow can be imported, and a wrong file is explained', async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${app.url}/workflows`);
+  await page.getByLabel('More actions for Quotation draft').click();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+  const path = await file.path();
+  await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
+  await expect(page.getByRole('alert')).toContainText('This is not a workflow.');
+  await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('no JSON') });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles(path);
+  await expect(page.locator('.react-flow__node')).toHaveCount(7);
+  await page.goto(`${app.url}/workflows`);
+  await expect(page.getByRole('link', { name: /Quotation draft/ })).toHaveCount(2);
+});

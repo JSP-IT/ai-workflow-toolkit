@@ -61,7 +61,7 @@ export function accountRoutes(routes: Routes, ctx: AppContext): void {
         await tx.query('LOCK TABLE users IN EXCLUSIVE MODE');
         if (await one(tx, 'SELECT 1 FROM users LIMIT 1')) throw conflict('already_set_up', 'The first administrator has been made already');
         const user = (await one<{ id: string }>(tx, 'INSERT INTO users (email, name, password_hash, locale, platform_admin, created_at) VALUES ($1, $2, $3, $4, true, $5) RETURNING id', [body.email, body.name, hash, body.locale, now()]))!;
-        const orgId = await createOrganization(tx, body.organization, user.id, now(), body.locale === 'fi' ? 'Mallitekoäly (ei kielimallia)' : undefined);
+        const orgId = await createOrganization(tx, body.organization, user.id, now(), body.locale === 'fi' ? 'Jäljitelmätekoäly (ei kielimallia)' : undefined);
         await audit(tx, now(), { userId: user.id, name: body.name, orgId }, 'organization.created', { name: body.organization, id: orgId });
         return user.id;
       });

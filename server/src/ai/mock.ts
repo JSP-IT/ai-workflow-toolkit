@@ -108,7 +108,7 @@ function agentTurn(r: ChatRequest, task: string) {
   const next = r.tools?.find((x) => !called.has(x.name));
   if (next) return { text: '', toolCalls: [{ id: `call_${called.size + 1}`, name: next.name, arguments: sampleArguments(next, task) }] };
   const results = r.messages.filter((m) => m.role === 'tool').map((m) => m.content);
-  const heading = isFinnish(task) ? 'Mallivastaus ilman kielimallia. Tehtävä:' : 'Mock answer without a language model. Task:';
+  const heading = isFinnish(task) ? 'Jäljitelmävastaus ilman kielimallia. Tehtävä:' : 'Mock answer without a language model. Task:';
   const text = `${heading} ${summarize(task, 2)}${results.length ? `\n\n${results.map((x) => `- ${x.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n')}` : ''}`;
   return { text, toolCalls: [] };
 }
@@ -136,7 +136,7 @@ function answer(r: ChatRequest): { text: string; toolCalls: { id: string; name: 
       const material = t.prompt.split(/\n\s*\n/).at(-1) ?? t.prompt;
       return plain(
         isFinnish(t.prompt)
-          ? `Hei,\n\nkiitos viestistäsi. Olemme käyneet sen läpi ja palaamme asiaan mahdollisimman pian.\n\nNäin ymmärsimme asian: ${summarize(material, 2)}\n\nYstävällisin terveisin\nAsiakaspalvelu\n\n(Mallivastaus: kielimallia ei käytetty.)`
+          ? `Hei,\n\nkiitos viestistäsi. Olemme käyneet sen läpi ja palaamme asiaan mahdollisimman pian.\n\nNäin ymmärsimme asian: ${summarize(material, 2)}\n\nYstävällisin terveisin\nAsiakaspalvelu\n\n(Jäljitelmävastaus: kielimallia ei käytetty.)`
           : `Hello,\n\nthank you for your message. We have read it and will get back to you as soon as possible.\n\nThis is how we understood it: ${summarize(material, 2)}\n\nKind regards\nCustomer service\n\n(Mock answer: no language model was used.)`,
       );
     }

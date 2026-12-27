@@ -643,7 +643,7 @@ export const NODE_TYPES: readonly NodeType[] = [
     type: 'findings.send',
     group: 'actions',
     icon: 'shield-check',
-    label: t('Send findings to Security Audit Toolkit', 'Lähetä havainnot Security Audit Toolkitiin'),
+    label: t('Send findings to Security Audit Toolkit', 'Lähetä havainnot Tietoturvakatselmukseen'),
     description: t('Sends a list of findings as one report. A person decides there what becomes a risk.', 'Lähettää havaintojen luettelon yhtenä raporttina. Ihminen päättää siellä, mistä tulee riski.'),
     fields: [
       { key: 'connectionId', kind: 'connection', label: t('Connection', 'Yhteys'), connectionKinds: ['security-audit'], required: true },

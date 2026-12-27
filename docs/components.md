@@ -432,7 +432,7 @@ Gives: `status` (Status code).
 
 ### Send findings to Security Audit Toolkit
 
-`findings.send` · Finnish: Lähetä havainnot Security Audit Toolkitiin
+`findings.send` · Finnish: Lähetä havainnot Tietoturvakatselmukseen
 
 Sends a list of findings as one report. A person decides there what becomes a risk.
 

@@ -7385,7 +7385,7 @@
           "Connections"
         ],
         "summary": "Connections, without their credentials",
-        "description": "Administrators see the settings. Auditors see them without the values of extra headers and of the query of an address, which may be secret. Others see the names and kinds. For every member.",
+        "description": "Administrators see the settings. Auditors see them with only the host of an address and without the values of extra headers, because the rest may be secret. Others see the names and kinds. For every member.",
         "responses": {
           "200": {
             "description": "Success",

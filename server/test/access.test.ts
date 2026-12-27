@@ -51,12 +51,18 @@ describe('who may do what', () => {
     const o = await w.organization('Audited');
     const config = { baseUrl: 'https://api.example.com/v1?key=abc-123&region=eu', allowedMethods: ['GET'], headers: { 'X-Api-Key': 'hush-hush' } };
     expect((await o.admin('POST', '/connections', { name: 'Shop', kind: 'http', config, secret: 'credential-1' })).status).toBe(201);
-    await o.admin('POST', '/mcp/servers', { name: 'Tools', url: 'https://mcp.example.com/mcp?token=abc-123' });
+    // Webhook receivers have the secret in the path, and it cannot be written elsewhere.
+    for (const [name, baseUrl] of [['Hook', 'https://hooks.example.com:8443/services/abc-123'], ['Root', 'https://plain.example.com/'], ['Root with a query', 'https://plain.example.com/?key=abc-123']]) {
+      expect((await o.admin('POST', '/connections', { name, kind: 'http', config: { ...config, baseUrl } })).status).toBe(201);
+    }
+    await o.admin('POST', '/mcp/servers', { name: 'Tools', url: 'https://mcp.example.com/mcp/abc-123?token=abc-123' });
     await o.admin('POST', '/api-keys', { name: 'Program', role: 'viewer' });
     const seen = await o.auditor('GET', '/connections');
+    const address = (name: string) => seen.body.find((c: { name: string }) => c.name === name).config.baseUrl;
     const shop = seen.body.find((c: { name: string }) => c.name === 'Shop');
-    expect(shop).toMatchObject({ hasSecret: true, config: { baseUrl: 'https://api.example.com/v1?key=•••&region=•••', allowedMethods: ['GET'], headers: { 'X-Api-Key': '•••' } } });
-    expect((await o.auditor('GET', '/mcp/servers')).body[0].url).toBe('https://mcp.example.com/mcp?token=•••');
+    expect(shop).toMatchObject({ hasSecret: true, config: { baseUrl: 'https://api.example.com/•••', allowedMethods: ['GET'], headers: { 'X-Api-Key': '•••' } } });
+    expect((await o.auditor('GET', '/mcp/servers')).body[0].url).toBe('https://mcp.example.com/•••');
+    expect(['Hook', 'Root', 'Root with a query'].map(address)).toEqual(['https://hooks.example.com:8443/•••', 'https://plain.example.com', 'https://plain.example.com/•••']);
     expect((await o.auditor('GET', '/members')).body.map((m: { role: string }) => m.role)).toContain('auditor');
     expect((await o.auditor('GET', '/api-keys')).body).toMatchObject([{ name: 'Program' }]);
     expect((await o.auditor('GET', '/audit')).body.items.map((i: { action: string }) => i.action)).toContain('connection.created');

@@ -383,7 +383,10 @@ a.tile:hover { border-color: var(--primary); }
 .step { width: 200px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 13px; line-height: 1.35; }
 .step--selected { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
 .step--has-error:not(.step--selected) { border-color: var(--bad); }
-.step--skipped, .step--pending { opacity: 0.62; }
+/* Quieter without fading the text, which has to stay readable. */
+.step--skipped, .step--pending { background: var(--surface-2); border-style: dashed; box-shadow: none; }
+.step--skipped .step__name, .step--pending .step__name { color: var(--muted); }
+.step--skipped .node-icon, .step--pending .node-icon { opacity: 0.6; }
 .step--running { border-color: var(--busy); box-shadow: 0 0 0 2px var(--busy); }
 .step--waiting { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
 .step--failed { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); }

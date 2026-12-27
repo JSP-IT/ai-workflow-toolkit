@@ -5,9 +5,10 @@ import { loadConfig } from '../src/config.ts';
 import { readSecurityReport } from '../src/integrations/security-report.ts';
 import { HIDDEN, redact } from '../src/redact.ts';
 import { SecretBox } from '../src/secrets.ts';
-import { checkedMime, documentText, htmlToText, markdownToHtml, markdownToPdf, safeFileName, storeDocument, toCsv } from '../src/services/documents.ts';
+import { checkedMime, documentText, htmlToText, markdownToHtml, markdownToPdf, safeFileName, storeDocument, toCsv, wordToText } from '../src/services/documents.ts';
 import { splitPassages } from '../src/services/knowledge.ts';
 import { schemaErrors } from '../src/services/schema.ts';
+import { inlineCode } from '../../scripts/inline-code.ts';
 import { world } from './helpers.ts';
 
 /** The smallest Word file: a ZIP with one compressed entry. */
@@ -99,6 +100,32 @@ describe('documents', () => {
     expect(toCsv([{ a: '=1+1', b: 'x;y' }, { a: -5, b: 'q"q' }])).not.toMatch(/(^|[;,"\n])=1/);
     expect(markdownToHtml('# <img src=x onerror=alert(1)>\n\n[x](javascript:alert(1))', 't')).not.toMatch(/<img|href="javascript/);
     expect(htmlToText('&lt;b&gt; &#0; x')).toContain('<b>');
+  });
+  it('leaves no tag in the text of a page or a Word document, however the markup is broken', () => {
+    const tag = /<[a-z/!?]/i;
+    const broken = ['<<b>script>alert(1)<</b>/script>', '<scr<script>ipt>x</script>ipt>', '<<<b>b>script>', '<<!-- -->script>', '< <b>script>', '<\n<b>script>', '<b', '<!-- open', '<script>open', '<a title="1>2" href=\'>\'>ok</a>', '</ b>', '<!-->x-->'];
+    for (const s of broken) {
+      expect(htmlToText(s), s).not.toMatch(tag);
+      expect(wordToText(`<w:p><w:t>${s}</w:t></w:p>`), s).not.toMatch(tag);
+    }
+    expect(htmlToText('<a title="1>2" href=\'>\'>ok</a>')).toBe('ok');
+    expect(htmlToText('<p>1 < 2, x <5 and don\'t</p><P CLASS=a>Two</P >three<br/>four')).toBe("1 < 2, x <5 and don't\nTwo\nthree\nfour");
+    expect(htmlToText('a<SCRIPT type="x">if (a</b/.test(c)) {}</SCRIPT\n>b<style>p{}</style foo>c<!-- <p>no</p> -->d<scripted>e')).toBe('a b cd e');
+  });
+  it('reads the text runs of a Word document, not its field codes, deleted text or tab stops', () => {
+    expect(wordToText('<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">One </w:t><w:tab/><w:t>two</w:t><w:t/><w:br/><w:t>&lt;b&gt;</w:t></w:r></w:p><w:p><w:r><w:instrText>HYPERLINK "x"</w:instrText><w:delText>gone</w:delText></w:r><w:r><w:t>three</w:t></w:r></w:p>')).toBe('One \ttwo\n<b>\nthree');
+  });
+  it('reads broken markup in a time that grows with its length only', () => {
+    for (const part of ['<', '<!--', '<script>', '<a b="', "<a b='x' ", '<a =   ', '</', '<a', '<b>'])
+      for (const read of [htmlToText, wordToText]) {
+        const start = performance.now();
+        read(part.repeat(Math.ceil(2_000_000 / part.length)));
+        expect(performance.now() - start, `${read.name} ${part}`).toBeLessThan(5000);
+      }
+  });
+  it('finds inline scripts and styles in a page, however they are written', () => {
+    for (const s of ['<script>', '<script >', '<SCRIPT>', '<script type="module">', '<Script\n>', '<script data-src="x">', '<style>', '<STYLE media="a">', '<p style="x">', "<p STYLE = 'x'>"]) expect(inlineCode(`<div></div>${s}`), s).toHaveLength(1);
+    expect(inlineCode('<!doctype html><script src="/a.js"></script><SCRIPT type="module" crossorigin SRC="/b.js"></SCRIPT><link rel="stylesheet" href="/style.css"><div id="root"></div>')).toEqual([]);
   });
   it('splits long texts into passages with nothing lost', () => {
     const text = Array.from({ length: 60 }, (_, i) => `Sentence number ${i} says something.`).join(' ');

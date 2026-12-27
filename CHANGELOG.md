@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The text of steps that were skipped or have not started is easier to read in the drawing of a run: at least 4.5:1.
+- Broken or nested markup in a web page or a Word document no longer leaves tags in its text or slows the reading down.
+- Codes of fields, deleted text and tab stops of a Word document are no longer read as its text.
+
 ## [0.1.0]
 
 The first version.

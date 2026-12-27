@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { startApp } from '../scripts/start-app.mjs';
+import { contrastOf } from './contrast.ts';
 
 let app: Awaited<ReturnType<typeof startApp>>;
 test.beforeAll(async () => {
@@ -44,6 +45,25 @@ test('every page is free of faults that axe finds, in light and in dark', async 
         await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
         await check(`${path} with a step, ${theme}`);
       }
+    }
+  }
+});
+
+test('the text of every step can be read on the canvas, also of steps that were skipped or have not started', async ({ page }) => {
+  await signIn(page);
+  const approval = (await get(page, '/approvals')).items.find((a: { editable: boolean }) => a.editable);
+  const run = await get(page, `/runs/${approval.runId}`);
+  for (const theme of ['light', 'dark']) {
+    await page.goto(app.url);
+    await page.evaluate((v) => localStorage.setItem('awt.theme', v), theme);
+    for (const path of [`/runs/${run.id}`, `/workflows/${run.workflowId}`]) {
+      await page.goto(app.url + path);
+      await settled(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('.step')).toHaveCount(9);
+      const readings = await contrastOf(page, '.step');
+      if (path.startsWith('/runs/')) for (const state of ['skipped', 'pending', 'succeeded', 'waiting']) expect(readings.filter((r) => r.className.includes(`step--${state}`) && r.className.includes('status--')), `${state}, ${theme}`).not.toEqual([]);
+      expect(readings.filter((r) => !(r.ratio >= 4.5)), `${path} ${theme}`).toEqual([]);
     }
   }
 });

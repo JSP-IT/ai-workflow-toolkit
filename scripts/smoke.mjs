@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { inlineCode } from './inline-code.ts';
 
 const [base = 'http://127.0.0.1:8530', ...restart] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,7 +23,7 @@ assert.equal(version, readFileSync(new URL('../VERSION', import.meta.url), 'utf8
 const page = await fetch(base);
 const html = await page.text();
 assert.match(html, /<div id="root">/);
-assert.doesNotMatch(html, /<script>|<style|style="/);
+assert.deepEqual(inlineCode(html), []);
 assert.match(page.headers.get('content-security-policy'), /default-src 'self'.*frame-ancestors 'none'/);
 assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
 for (const [, path] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) assert.equal((await fetch(base + path)).status, 200, path);

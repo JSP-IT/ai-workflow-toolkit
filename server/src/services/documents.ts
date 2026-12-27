@@ -5,6 +5,7 @@ import { extractText, getDocumentProxy } from 'unpdf';
 import { many, one, type Queryable } from '../db/database.ts';
 import { StepError } from '../errors.ts';
 import { sha256 } from '../secrets.ts';
+import { pieces } from './markup.ts';
 import { readZipEntry } from './zip.ts';
 
 /** What a workflow carries of a document. The content stays in the database. */
@@ -82,24 +83,38 @@ const decode = (s: string) =>
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
   });
 
+const LINE_ENDS = new Set(['p', 'div', 'tr', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
 export function htmlToText(html: string): string {
-  return decode(
-    html
-      .replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<(br|\/p|\/div|\/tr|\/li|\/h[1-6])\b[^>]*>/gi, '\n')
-      .replace(/<[^>]*>/g, ' '),
-  )
+  const out: string[] = [];
+  for (const p of pieces(html)) out.push('text' in p ? p.text : p.name === 'br' || (p.closing && LINE_ENDS.has(p.name)) ? '\n' : ' ');
+  return decode(out.join(''))
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
+/** Only the text runs (w:t) of the document: not codes of fields, deleted text or the tab stops of a paragraph. */
+export function wordToText(xml: string): string {
+  const out: string[] = [];
+  let [inText, inTabStops] = [false, false];
+  for (const p of pieces(xml, new Set())) {
+    if ('text' in p) {
+      if (inText) out.push(p.text);
+    } else if (p.name === 'w:t' || p.name === 'm:t') inText = !p.closing && !p.empty;
+    else if (p.name === 'w:tabs') inTabStops = !p.closing && !p.empty;
+    else if (p.name === 'w:tab' && !p.closing && !inTabStops) out.push('\t');
+    else if ((p.name === 'w:br' || p.name === 'w:cr') && !p.closing) out.push('\n');
+    else if (p.name === 'w:p' && p.closing) out.push('\n');
+  }
+  return decode(out.join('')).replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function docxToText(content: Buffer): string {
   const xml = readZipEntry(content, 'word/document.xml', 50_000_000)?.toString('utf8');
   if (!xml) throw new StepError('document', 'The Word document cannot be read');
-  return decode(xml.replace(/<w:tab\b[^>]*\/>/g, '\t').replace(/<w:br\b[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]*>/g, '')).replace(/\n{3,}/g, '\n\n').trim();
+  return wordToText(xml);
 }
 
 export interface DocumentText {

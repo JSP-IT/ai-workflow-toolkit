@@ -1,0 +1,35 @@
+{
+  "name": "@awt/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node src/index.ts"
+  },
+  "dependencies": {
+    "@awt/shared": "0.1.0",
+    "@cfworker/json-schema": "^4.2.0",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "cron-parser": "^5.12.0",
+    "csv-parse": "^7.0.3",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "fastify": "^5.12.10",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "undici": "^8.14.1",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.17.0",
+    "@types/pg": "^8.15.0",
+    "vitest": "^5.1.2"
+  }
+}

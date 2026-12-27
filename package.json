@@ -1,0 +1,32 @@
+{
+  "name": "ai-workflow-toolkit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted visual AI workflow automation with human approvals. By JSP-IT Solutions.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24.12" },
+  "workspaces": ["shared", "server", "client"],
+  "scripts": {
+    "dev": "npm run dev --workspace server & npm run dev --workspace client",
+    "build": "npm run build --workspace client",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces",
+    "test:e2e": "playwright test",
+    "start": "npm run start --workspace server",
+    "generate": "node scripts/generate.ts",
+    "licenses": "node scripts/check-licenses.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

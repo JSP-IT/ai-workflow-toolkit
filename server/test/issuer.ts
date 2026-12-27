@@ -33,7 +33,9 @@ export interface Issuer {
 
 export const person = (id: string, roles: string[], more: Claims = {}): Claims => ({ sub: `sub-${id}`, email: `${id}@example.com`, email_verified: true, name: `${id[0]!.toUpperCase()}${id.slice(1)} Example`, resource_access: { [CLIENT]: { roles }, other: { roles: ['admin'] } }, ...more });
 
-export async function startIssuer(): Promise<Issuer> {
+/** The provider knows the addresses of one application, as a real one does, and sends the browser only to them. */
+export async function startIssuer(application: string): Promise<Issuer> {
+  const registered = { signIn: `${application}/auth/oidc/callback`, signOut: `${application}/` };
   const [known, unknown] = [await generateKeyPair('RS256', { extractable: true }), await generateKeyPair('RS256')];
   const jwk = { ...(await exportJWK(known.publicKey)), kid: 'known', alg: 'RS256', use: 'sig' };
   const codes = new Map<string, { claims: Claims; challenge: string; redirect: string }>();
@@ -47,12 +49,13 @@ export async function startIssuer(): Promise<Issuer> {
     logoutToken: (claims, other) => issuer.sign({ jti: randomUUID(), events: { 'http://schemas.openid.net/event/backchannel-logout': {} }, ...claims }, other),
     visit: (address) => {
       const q = new URL(address).searchParams;
-      const back = new URL(q.get('redirect_uri')!);
+      if (q.get('client_id') !== CLIENT || q.get('redirect_uri') !== registered.signIn) throw new Error(`Not registered: ${q.get('redirect_uri')}`);
+      const back = new URL(registered.signIn);
       back.searchParams.set('state', q.get('state')!);
       back.searchParams.set('iss', issuer.url);
       if (issuer.person) {
         const code = randomUUID();
-        codes.set(code, { claims: { sid: issuer.sid, nonce: q.get('nonce'), ...issuer.person }, challenge: q.get('code_challenge')!, redirect: q.get('redirect_uri')! });
+        codes.set(code, { claims: { sid: issuer.sid, nonce: q.get('nonce'), ...issuer.person }, challenge: q.get('code_challenge')!, redirect: registered.signIn });
         back.searchParams.set('code', code);
       } else back.searchParams.set('error', 'access_denied');
       return back.href;
@@ -75,10 +78,19 @@ export async function startIssuer(): Promise<Issuer> {
       });
     }
     if (pathname === '/keys') return issuer.down === 'keys' ? json(503, {}) : json(200, { keys: [jwk] });
-    if (pathname === '/auth') return go(issuer.visit(`${issuer.url}${request.url}`));
+    if (pathname === '/auth') {
+      let back: string;
+      try {
+        back = issuer.visit(`${issuer.url}${request.url}`);
+      } catch {
+        return json(400, { error: 'invalid_request' });
+      }
+      return go(back);
+    }
     if (pathname === '/logout') {
+      if (searchParams.get('post_logout_redirect_uri') !== registered.signOut) return json(400, { error: 'invalid_request' });
       issuer.signedOut = searchParams;
-      return go(searchParams.get('post_logout_redirect_uri')!);
+      return go(registered.signOut);
     }
     if (pathname === '/token') {
       let body = '';

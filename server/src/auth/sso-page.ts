@@ -20,7 +20,9 @@ const TEXTS: Record<SsoProblem | 'title' | 'back', readonly [en: string, fi: str
 /** Finnish or English by the order of an Accept-Language header, or English. */
 export function preferred(header: string | undefined): Locale {
   const all = (header ?? '').split(',').map((part) => {
-    const [tag = '', q] = part.trim().toLowerCase().split(/\s*;\s*q=/);
+    // Anyone can send the header, so it is read without an expression that a long one could make slow.
+    const [tag = '', ...parameters] = part.toLowerCase().split(';').map((x) => x.trim());
+    const q = parameters.find((x) => x.startsWith('q='))?.slice(2);
     return { language: tag.split('-')[0], q: q === undefined ? 1 : Number(q) || 0 };
   });
   // The sort keeps the order of those that are equal.

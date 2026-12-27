@@ -9,7 +9,7 @@ const HERE = `http://workflows.workbench.localhost:${PORT}`;
 let app: Awaited<ReturnType<typeof startApp>>;
 let issuer: Issuer;
 test.beforeAll(async () => {
-  issuer = await startIssuer();
+  issuer = await startIssuer(HERE);
   app = await startApp({ port: PORT, env: { OIDC_ISSUER: issuer.url, OIDC_ALLOW_HTTP: 'true', OIDC_CLIENT_ID: CLIENT, OIDC_CLIENT_SECRET: SECRET, OIDC_ORGANIZATION: 'Example Ltd', PUBLIC_URL: HERE, AUTH_LOCAL_LOGIN: 'false' } });
 });
 test.afterAll(async () => {

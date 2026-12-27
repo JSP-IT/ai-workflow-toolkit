@@ -13,7 +13,7 @@ import { CLIENT, person, SECRET, startIssuer, type Claims, type Issuer } from '.
 
 const PUBLIC = 'https://workflows.example.com';
 const password = 'correct horse battery';
-const issuer: Issuer = await startIssuer();
+const issuer: Issuer = await startIssuer(PUBLIC);
 cleanup(() => issuer.close());
 beforeEach(() => void Object.assign(issuer, { person: null, sid: 'session-1', change: (c: Claims) => c, unknownKey: false, down: null, signedOut: null }));
 
@@ -79,6 +79,16 @@ describe('the parts', () => {
     expect(preferred('fi-FI,fi;q=0.9,en;q=0.8')).toBe('fi');
     expect(preferred('de')).toBe('en');
     expect(preferred(undefined)).toBe('en');
+    expect(preferred('en ; q=0.5 , fi\t;\tq=0.7')).toBe('fi');
+    expect(preferred('fi;q=0, en;q=0.1')).toBe('en');
+  });
+
+  it('read a long header of white space at once', () => {
+    const tabs = '\t'.repeat(200_000);
+    const before = performance.now();
+    for (const header of [`en${tabs}x`, `fi;${tabs}x`, `fi${tabs};q=0.9`, `${tabs};${tabs}`]) preferred(header);
+    expect(preferred(`fi${tabs};${tabs}q=0.9,en;q=0.1`)).toBe('fi');
+    expect(performance.now() - before).toBeLessThan(1000);
   });
 });
 
@@ -417,6 +427,18 @@ describe('signing out', () => {
     const to = new URL((await b.go('POST', '/auth/logout')).body.url);
     expect(to.origin + to.pathname).toBe(`${issuer.url}/logout`);
     expect(to.searchParams.get('post_logout_redirect_uri')).toBe(`${PUBLIC}/`);
+    // The service sends a browser only to the addresses that are registered for this application.
+    const visit = async (address: URL) => {
+      const reply = await fetch(address, { redirect: 'manual' });
+      return [reply.status, reply.headers.get('location')];
+    };
+    expect(await visit(to)).toEqual([302, `${PUBLIC}/`]);
+    const signIn = new URL(String((await browser(w).go('GET', '/auth/oidc/login')).headers.location));
+    expect(await visit(signIn)).toEqual([302, expect.stringMatching(/^https:\/\/workflows\.example\.com\/auth\/oidc\/callback\?/)]);
+    for (const [address, parameter] of [[to, 'post_logout_redirect_uri'], [signIn, 'redirect_uri']] as const) {
+      address.searchParams.set(parameter, 'https://workflows.example.com.evil.example/');
+      expect(await visit(address)).toEqual([400, null]);
+    }
     expect(JSON.parse(Buffer.from(to.searchParams.get('id_token_hint')!.split('.')[1]!, 'base64url').toString())).toMatchObject({ sub: 'sub-matti', sid: 'session-1' });
     expect((await browser(w, { awt_session: session }).me()).status).toBe(401);
   });

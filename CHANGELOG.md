@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Added
 
 - An AI step that repeats for a list sends the whole list to Distributed AI Framework as one job, so that several computers

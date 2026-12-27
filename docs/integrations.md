@@ -12,7 +12,7 @@ Everything here is optional. The application works on its own with the mock prov
 | [Security Audit Toolkit](#sending-findings) | Sending findings for review | `security-audit-findings` 1 to `POST /api/v1/ingest` | Its released image 0.1.0: imports, a lost answer, an approval and a wrong token |
 | [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit) | Signed webhooks, both ways | `TimestampedHmacSha256V1` | Its documented signature |
 | [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio) | Asking a RAG system and measuring a collection of this application | `rag-evaluation/1` | Its documented contract |
-| [RAG Quality Studio](#measuring-search-quality) | Measuring a RAG system by a schedule and noticing what got worse | Its REST API, `/api/v1/runs` and `/api/v1/comparisons` | Its development version with limited tokens and its demonstration data |
+| [RAG Quality Studio](#measuring-search-quality) | Measuring a RAG system by a schedule and noticing what got worse | Its REST API, `/api/v1/runs` and `/api/v1/comparisons` | Version 0.2.0 before its release, with its demonstration data |
 | [mcp-capability-registry](https://github.com/JSP-IT/mcp-capability-registry) | Following changes of MCP servers | Its inventory file | Its documented format |
 
 ## AI providers

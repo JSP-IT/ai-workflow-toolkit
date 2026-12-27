@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The text of steps that were skipped or have not started is easier to read in the drawing of a run: at least 4.5:1.
+
 ## [0.1.0]
 
 The first version.

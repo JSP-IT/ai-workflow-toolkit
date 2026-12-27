@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The messages about an address without HTTPS or in a private network name the host and the setting that allows it.
+
 ### Fixed
 
 - The text of steps that were skipped or have not started is easier to read in the drawing of a run: at least 4.5:1.

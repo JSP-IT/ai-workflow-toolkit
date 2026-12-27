@@ -46,7 +46,7 @@ async function withClient<T>(outbound: Outbound, server: McpEndpoint, timeoutMs:
 
 export function mcpError(err: unknown): StepError {
   for (let e = err as { cause?: unknown } | undefined; e; e = e.cause as typeof e) {
-    if (e instanceof OutboundError) return new StepError(e.code, e.message);
+    if (e instanceof OutboundError) return new StepError(e.code, e.message, { details: e.details });
     if (e instanceof StepError) return e;
   }
   return new StepError('mcp', 'The MCP server did not answer as expected');

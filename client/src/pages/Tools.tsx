@@ -127,8 +127,8 @@ export function Tools() {
             <Card key={s.id} title={s.name} actions={may('admin') && (
               <div className="row">
                 {s.url && <button type="button" className="btn btn--small" disabled={busy} onClick={() => act(async () => {
-                  const r = await api.post<{ ok: boolean; code?: string; message?: string }>(`/mcp/servers/${s.id}/refresh`);
-                  if (!r.ok) throw new ApiError(502, r.code!, r.message!);
+                  const r = await api.post<{ ok: boolean; code?: string; message?: string; details?: unknown }>(`/mcp/servers/${s.id}/refresh`);
+                  if (!r.ok) throw new ApiError(502, r.code!, r.message!, r.details);
                 })}>{t('tools.refresh')}</button>}
                 <button type="button" className="btn btn--small" onClick={() => void run(() => download(`/mcp/servers/${s.id}/inventory`, `${s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-inventory.json`))}>{t('tools.exportInventory')}</button>
                 <button type="button" className="btn btn--small" aria-label={`${t('common.edit')}: ${s.name}`} onClick={() => setEditing(s)}>{t('common.edit')}</button>

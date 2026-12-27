@@ -18,6 +18,17 @@ describe('connections out', () => {
     expect(await code(get('https://inside.example.com/', {}, '10.0.0.5'))).toBe('blocked_address');
     expect(await code(get('https://both.example.com/', {}, '93.184.216.34', '127.0.0.1'))).toBe('blocked_address');
   });
+  it('names the host and the setting that would allow it', async () => {
+    const error = (url: string, ...addresses: string[]) => get(url, {}, ...addresses).then(() => null, (e: OutboundError) => e);
+    for (const [url, code, host] of [['http://Ollama:11434/api', 'https_required', 'ollama'], ['https://192.168.1.5/', 'blocked_address', '192.168.1.5'], ['https://nas.example.com/', 'blocked_address', 'nas.example.com']] as const) {
+      const e = await error(url, '192.168.1.5');
+      expect(e).toMatchObject({ code, details: { host } });
+      expect(e!.message).toContain('OUTBOUND_PRIVATE_HOSTS');
+      expect(e!.message).toContain(host);
+      await expect(get(url, { privateHosts: [host] }, '127.0.0.1').then(() => null, (x: OutboundError) => x.code)).resolves.not.toBe(code);
+    }
+    expect((await error('ftp://ollama'))!.details).toBeUndefined();
+  });
   it('refuses plain HTTP, other protocols and credentials in the address', async () => {
     expect(await code(get('http://example.com/'))).toBe('https_required');
     for (const url of ['ftp://example.com', 'file:///etc/passwd', 'https://user:pass@example.com', 'nonsense']) expect(await code(get(url))).toBe('bad_url');

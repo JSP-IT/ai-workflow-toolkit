@@ -23,5 +23,8 @@ describe.each(['en', 'fi'] as const)('sample data in %s', (language) => {
       expect(run.status).toBe(200);
       expect(rawNames(run.body)).toEqual([]);
     }
+    // The example of Ollama works when the server allows its host, and until then the answer tells which host to allow.
+    const ollama = (await one<{ id: string }>(w.db, "SELECT id FROM connections WHERE kind = 'ollama'"))!;
+    expect((await w.anonymous('POST', `/connections/${ollama.id}/test`, undefined, { ...as, 'x-requested-with': 'ai-workflow-toolkit' })).body).toMatchObject({ ok: false, code: 'https_required', details: { host: 'ollama' } });
   });
 });

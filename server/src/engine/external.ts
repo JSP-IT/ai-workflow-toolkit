@@ -53,7 +53,7 @@ export async function performOnce(
 
 function failed(err: unknown): Outcome {
   if (err instanceof OutboundError) {
-    const error = new StepError(err.code, err.message, { retryable: err.code === 'timeout' || err.code === 'network' });
+    const error = new StepError(err.code, err.message, { retryable: err.code === 'timeout' || err.code === 'network', details: err.details });
     return { effect: err.maybeSent ? 'unknown' : 'certain_failure', error };
   }
   if (err instanceof StepError) return { effect: 'certain_failure', error: err };

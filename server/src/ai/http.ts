@@ -4,7 +4,7 @@ import { OutboundError, type Outbound, type OutboundRequest } from '../outbound.
 /** Turns an outbound error into the error of a step. A repeated question to a model does no harm, so most can be tried again. */
 export function outboundStepError(err: unknown): StepError {
   if (err instanceof StepError) return err;
-  if (err instanceof OutboundError) return new StepError(err.code, err.message, { retryable: err.code === 'timeout' || err.code === 'network' });
+  if (err instanceof OutboundError) return new StepError(err.code, err.message, { retryable: err.code === 'timeout' || err.code === 'network', details: err.details });
   return new StepError('internal', 'Something went wrong in the step');
 }
 

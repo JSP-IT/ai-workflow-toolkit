@@ -1,3 +1,5 @@
+import type { StepError } from '../errors.ts';
+
 /** What every AI provider can do. The steps and the agents know only this. */
 
 export interface ToolCall {
@@ -79,11 +81,24 @@ export interface EmbedResult {
   usage: Usage;
 }
 
+/** The answers in the order of the questions. A question that failed has its error in the place of the answer. */
+export interface Batch<T> {
+  answers: (T | StepError)[];
+  /** Of all questions together: a provider that takes many at a time does not tell the use of each. */
+  usage: Usage;
+  model: string;
+}
+
 export interface AiProvider {
   chat(r: ChatRequest): Promise<ChatResult>;
   embed(r: EmbedRequest): Promise<EmbedResult>;
   /** The models that the provider offers now. */
   models(signal: AbortSignal): Promise<string[]>;
+  /** For a provider that works on many questions at the same time. Others are asked one question at a time. */
+  batch?: {
+    chat(r: ChatRequest[]): Promise<Batch<ChatResult>>;
+    embed(r: EmbedRequest[]): Promise<Batch<EmbedResult>>;
+  };
 }
 
 /** A rough count for providers that do not report one. */

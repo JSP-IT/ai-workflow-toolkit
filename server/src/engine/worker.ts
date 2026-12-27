@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ServerStopping } from '../errors.ts';
 import type { Engine, Job } from './engine.ts';
 
 /** Takes jobs from the queue and does them, several at a time. Any number of processes can do this with the same database. */
@@ -79,7 +80,7 @@ export class Worker {
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([all, new Promise((resolve) => (timer = setTimeout(resolve, graceMs)))]);
     clearTimeout(timer);
-    for (const a of this.active.values()) a.controller.abort(new Error('The server is stopping'));
+    for (const a of this.active.values()) a.controller.abort(new ServerStopping());
     await all;
   }
 }

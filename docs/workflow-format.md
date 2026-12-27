@@ -73,9 +73,13 @@ own. A label in `config.labels` always comes first.
 | --- | --- |
 | `maxAttempts` | Attempts in all, 1–10 |
 | `backoffSeconds` | The wait before the second attempt. It doubles after each one, up to an hour |
-| `timeoutSeconds` | The time limit of one attempt |
+| `timeoutSeconds` | The time limit of one attempt. In a repeating step it is for one item |
 | `onError` | `fail`, `branch` (continue from `error`) or `continue` |
-| `forEach` | An expression that gives a list. The step does its work for each item, which it reads as `item` and `index`. The results are in `steps.<id>.items` |
+| `forEach` | An expression that gives a list. The step does its work for each item, which it reads as `item` and `index`. The results are in `steps.<id>.items`, and their number in `count`. At most 1,000 items |
+
+When AI items are [sent together](integrations.md#a-list-is-one-job) and some of them fail, `onError` as `branch` or `continue`
+gives the next steps `items` with null in the failed places, and `failed`: a list of `{ index, code, message }`, where `index`
+starts from 0. For example `filter(steps.each.items, it != null)` gives those that succeeded.
 
 ## Expressions
 

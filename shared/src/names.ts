@@ -27,9 +27,11 @@ const WORDS: Readonly<Record<string, Text>> = {
   event: t('Event', 'Tapahtuma'),
   expired: t('The time ran out', 'Aika loppui'),
   expression: t('Calculation', 'Laskutoimitus'),
+  failed: t('Failed', 'Epäonnistuneet'),
   format: t('Form', 'Muoto'),
   high: t('High', 'Korkea'),
   id: t('Id', 'Tunniste'),
+  index: t('Place in the list, from 0', 'Paikka luettelossa, alkaen nollasta'),
   info: t('For information', 'Tiedoksi'),
   items: t('For each item', 'Kohteittain'),
   low: t('Low', 'Matala'),
@@ -88,6 +90,8 @@ export function nameOf(type: string, side: Side, path: string, repeats = false):
   const at = inRound(path, repeats);
   const known = nodeType(type);
   if (repeats && at === path && (path === 'items' || path === 'count')) return WORDS[path]!;
+  // The items of a list that failed.
+  if (repeats && side === 'output' && /^failed(\.(index|code|message))?$/.test(path)) return WORDS[path.split('.').at(-1)!]!;
   if (path === 'error' || path === 'error.code' || path === 'error.message') return WORDS[path.split('.').at(-1)!]!;
   if (isForeign(type, side, at)) return null;
   // In the library these two tell which values an expression can expect.

@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An AI step that repeats for a list sends the whole list to Distributed AI Framework as one job, so that several computers
+  work on it at the same time. Results stay in order, errors are told for each item, and only the failed items are done again.
+
+### Fixed
+
+- Stopping the server no longer cancels the job that a step waits for in Distributed AI Framework.
+- A new attempt after a time limit or an answer in the wrong form starts a new job in Distributed AI Framework. It used to get
+  the cancelled job or the same answer back.
+
 ## [0.1.0] - 2026-12-27
 
 The first version.

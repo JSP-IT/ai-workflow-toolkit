@@ -239,7 +239,7 @@ export const agentExecutor: Executor = async (c): Promise<StepResult> => {
       temperature: 0.2,
       maxTokens: Math.min(4096, Math.max(limits.maxTokens - state.tokens, 16)),
       task: { kind: 'agent', task: frame.task },
-      idempotencyKey: `${c.key}:t${state.turns}`,
+      idempotencyKey: `${c.askKey}:t${state.turns}`,
       timeoutMs: Math.max(Math.min(remainingMs(), 180_000), 1000),
       signal: c.signal,
     });
@@ -329,7 +329,7 @@ async function use(c: StepContext, agent: PinnedAgent, tool: Exclude<Tool, { kin
     if (tool.kind === 'search') {
       const found = [];
       for (const id of agent.definition.collections) {
-        const r = await searchCollection(c.db, c.ai, c.run.org_id, id, asText(args.question), 4, { key: `${c.key}:${suffix}:${id}`, timeoutMs: 30_000, signal: c.signal });
+        const r = await searchCollection(c.db, c.ai, c.run.org_id, id, asText(args.question), 4, { key: `${c.askKey}:${suffix}:${id}`, timeoutMs: 30_000, signal: c.signal });
         c.usage({ provider: r.connection.kind, model: r.model, ...r.usage, cost: r.connection.cost(r.usage) });
         found.push(...r.passages);
       }

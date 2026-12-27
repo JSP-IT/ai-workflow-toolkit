@@ -25,7 +25,7 @@ The first release of AI Workflow Toolkit: a self-hosted platform where you draw 
 ## Limits of this version
 
 - No single sign-on or second factor, no OCR, and emails are prepared but not sent.
-- The adapters for Distributed AI Framework and Security Audit Toolkit follow their documents and have been tested only with mocks and invented files.
+- Distributed AI Framework and reports of Security Audit Toolkit have been tried with version 0.1.0 of both, but only with their demonstration data and a mock model.
 
 ## Assets
 

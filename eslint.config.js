@@ -7,7 +7,7 @@ export default tseslint.config(
   { ignores: ['**/dist/**', '**/node_modules/**', 'coverage/**', 'test-results/**', 'playwright-report/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  { files: ['server/**/*.ts', 'e2e/**/*.ts', 'scripts/**/*.{mjs,ts}', '*.{js,ts}'], languageOptions: { globals: globals.node } },
+  { files: ['server/**/*.ts', 'e2e/**/*.ts', 'scripts/**/*.{mjs,ts}', '*.{js,ts}'], languageOptions: { globals: { ...globals.node, document: 'readonly', localStorage: 'readonly' } } },
   {
     // Every outbound connection goes through one file, which knows the allowed addresses and the dry run.
     files: ['server/src/**/*.ts'],

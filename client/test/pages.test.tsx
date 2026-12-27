@@ -1,0 +1,180 @@
+import { emptyDefinition, type Definition, type Role } from '@awt/shared';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { App } from '../src/App.tsx';
+import { AuthProvider } from '../src/auth.tsx';
+import { ticks } from '../src/components/charts.tsx';
+import { RunDialog } from '../src/components/RunForm.tsx';
+import { ValueView } from '../src/components/ui.tsx';
+import { Library } from '../src/editor/Library.tsx';
+import { I18nProvider, useI18n } from '../src/i18n/index.tsx';
+import { Approvals, parseLike } from '../src/pages/Approvals.tsx';
+import { ThemeProvider } from '../src/theme.tsx';
+
+interface Call { method: string; path: string; body: unknown; headers: Record<string, string> }
+/** Answers the requests of the client: a value, or a function of the request. An array [status, body] is an error. */
+function server(routes: Record<string, unknown>) {
+  const calls: Call[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const call: Call = { method: init.method!, path: url.replace('/api/v1', ''), body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body, headers: init.headers as Record<string, string> };
+    calls.push(call);
+    const found = routes[`${call.method} ${call.path}`] ?? routes[`${call.method} ${call.path.split('?')[0]}`];
+    const value = typeof found === 'function' ? (found as (c: Call) => unknown)(call) : found;
+    const [status, body] = value === undefined ? [404, { error: 'not_found', message: 'Not found' }] : Array.isArray(value) && typeof value[0] === 'number' && value.length === 2 ? value : [200, value];
+    return new Response(JSON.stringify(body), { status: status as number, headers: { 'Content-Type': 'application/json' } });
+  });
+  return calls;
+}
+const me = (role: Role = 'admin', locale = 'en') => ({
+  user: { id: 'u1', email: 'aino@example.com', name: 'Aino Admin', locale, platformAdmin: false, onboarding: { done: true } },
+  organization: { id: 'o1', name: 'Example', role, settings: {} },
+  organizations: [{ id: 'o1', name: 'Example', role }],
+  unread: 0,
+  pendingApprovals: 0,
+});
+const show = (node: ReactNode, locale: 'en' | 'fi' = 'en') => render(<I18nProvider locale={locale}><ThemeProvider><AuthProvider>{node}</AuthProvider></ThemeProvider></I18nProvider>);
+
+describe('signing in', () => {
+  it('sends the form with the header against forged requests and tells of a wrong password in the language of the page', async () => {
+    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': [401, { error: 'unauthenticated' }], 'POST /auth/login': [401, { error: 'sign_in', message: 'The email address or the password is not right' }] });
+    show(<App />, 'fi');
+    await userEvent.type(await screen.findByLabelText(/Sähköposti/), 'aino@example.com');
+    await userEvent.type(screen.getByLabelText('Salasana'), 'wrong');
+    await userEvent.click(screen.getByRole('button', { name: 'Kirjaudu sisään' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.querySelector('p')!.textContent).toMatch(/salasana/i);
+    expect(within(alert).getByText(/not right/).closest('details')).not.toBeNull();
+    const login = calls.find((c) => c.path === '/auth/login')!;
+    expect(login.body).toEqual({ email: 'aino@example.com', password: 'wrong' });
+    expect(login.headers['X-Requested-With']).toBe('ai-workflow-toolkit');
+  });
+
+  it('asks for the setup code on a new installation', async () => {
+    const calls = server({ 'GET /auth/status': { setupRequired: true }, 'POST /auth/setup': [403, { error: 'setup_code', message: 'The setup code is not right' }] });
+    show(<App />);
+    for (const [label, value] of [['Setup code', 'abc'], ['Name of the organisation', 'Example'], ['Your name', 'Aino'], ['Email', 'aino@example.com'], ['Password', 'long-password']] as const) await userEvent.type(await screen.findByLabelText(new RegExp(label, 'i')), value);
+    await userEvent.click(screen.getByRole('button', { name: /create/i }));
+    await screen.findByRole('alert');
+    expect(calls.at(-1)!.body).toMatchObject({ code: 'abc', organization: 'Example', locale: 'en' });
+  });
+
+  it('says that the server cannot be reached', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('failed')));
+    show(<App />);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/reach/i);
+  });
+});
+
+describe('approvals', () => {
+  const approval = {
+    id: 'a1', runId: 'r1', kind: 'approval', title: 'Invoice 7', instructions: 'Check it.', data: { supplier: 'Paper Ltd', total: 12.5, paid: false, rows: [{ n: 1 }] }, editable: true, role: 'operator', status: 'pending',
+    mayDecide: true, workflow: 'Invoices', step: 'Approve', createdAt: '2026-12-01T10:00:00Z', dueAt: null, decidedAt: null, decidedBy: null, comment: '',
+  };
+  const open = (a: object, routes: Record<string, unknown> = {}) => {
+    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /approvals': { items: [a], next: null }, 'GET /approvals/a1': a, 'POST /approvals/a1/decide': {}, ...routes });
+    show(<MemoryRouter initialEntries={['/approvals/a1']}><Routes><Route path="/approvals/:id?" element={<Approvals />} /></Routes></MemoryRouter>);
+    return calls;
+  };
+
+  it('sends corrected values in the type that they had', async () => {
+    const calls = open(approval);
+    const total = await screen.findByLabelText('total');
+    await userEvent.clear(total);
+    await userEvent.type(total, '1 234,5');
+    await userEvent.selectOptions(screen.getByLabelText('paid'), 'true');
+    await userEvent.type(screen.getByLabelText(/comment/i), 'Fixed the sum');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ decision: 'approved', comment: 'Fixed the sum', data: { supplier: 'Paper Ltd', total: 1234.5, paid: true, rows: [{ n: 1 }] } }));
+  });
+
+  it('does not send broken structured values, and sends no data with a rejection', async () => {
+    const calls = open(approval);
+    const rows = await screen.findByLabelText('rows');
+    await userEvent.type(rows, 'x');
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(rows).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ decision: 'rejected', comment: '' }));
+  });
+
+  it('shows an approval of another role without the buttons', async () => {
+    open({ ...approval, mayDecide: false, role: 'admin' });
+    await screen.findByText('Check it.');
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(screen.getByText(/administrator/i)).toBeInTheDocument();
+  });
+
+  it('keeps text that is not a number as text', () => {
+    expect(parseLike(5, '7,5')).toBe(7.5);
+    expect(parseLike(5, 'about 7')).toBe('about 7');
+    expect(parseLike(5, '')).toBe('');
+    expect(parseLike(null, '')).toBeNull();
+    expect(() => parseLike({}, '{')).toThrow();
+  });
+});
+
+describe('starting a run', () => {
+  const definition: Definition = { ...emptyDefinition(), nodes: [{ ...emptyDefinition().nodes[0]!, config: { inputs: [{ name: 'amount', label: 'Amount', type: 'number', required: true }, { name: 'note', label: 'Note', type: 'text', required: false }] } }] };
+
+  it('sends the values and the dry run, and shows which input is wrong', async () => {
+    let answers = 0;
+    const calls = server({ 'GET /auth/status': { setupRequired: false }, 'GET /me': me(), 'GET /templates': [], 'POST /workflows/w1/runs': () => (++answers === 1 ? [400, { error: 'input', message: 'The inputs are not valid', details: [{ field: 'amount', problem: 'type' }] }] : { id: 'r9' }) });
+    const started = vi.fn();
+    show(<MemoryRouter><RunDialog workflow={{ id: 'w1', name: 'Test', definition }} onStarted={started} onClose={() => undefined} /></MemoryRouter>);
+    await userEvent.type(screen.getByLabelText('Amount'), 'x');
+    await userEvent.click(screen.getByLabelText(/dry run/i));
+    const go = screen.getByRole('button', { name: /^(start|run)/i });
+    await userEvent.click(go);
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveAttribute('aria-invalid', 'true'));
+    await userEvent.clear(screen.getByLabelText('Amount'));
+    await userEvent.type(screen.getByLabelText('Amount'), '2,5');
+    await userEvent.click(go);
+    await waitFor(() => expect(started).toHaveBeenCalledWith('r9'));
+    expect(calls.at(-1)!.body).toEqual({ input: { amount: '2.5' }, draft: false, dryRun: true });
+  });
+});
+
+describe('the component library', () => {
+  it('finds components by words in both languages and adds with the keyboard', async () => {
+    const add = vi.fn();
+    show(<Library onAdd={add} />, 'en');
+    await userEvent.type(screen.getByRole('searchbox'), 'hyväksyntä');
+    const found = screen.getByRole('button', { name: /human approval/i });
+    found.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(add.mock.calls[0]![0].type).toBe('human.approval');
+    await userEvent.clear(screen.getByRole('searchbox'));
+    await userEvent.type(screen.getByRole('searchbox'), 'zzz');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
+describe('values and numbers', () => {
+  it('shows results so that a person can read them, and markup as text', () => {
+    show(<ValueView value={{ ok: true, sum: 1234.5, file: { id: 'd', name: 'invoice.pdf', mime: 'application/pdf', size: 3 }, rows: [{ a: 1 }, { a: '<img src=x onerror=alert(1)>' }], empty: null }} />, 'fi');
+    expect(screen.getByText('Kyllä')).toBeInTheDocument();
+    expect(screen.getByText(/1\s234,5/)).toBeInTheDocument();
+    expect(screen.getByText('invoice.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('table')).toHaveTextContent('<img src=x');
+    expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('gives round marks for the axis', () => {
+    expect(ticks(0)).toEqual([0, 1]);
+    expect(ticks(3)).toEqual([0, 1, 2, 3]);
+    expect(ticks(870)).toEqual([0, 250, 500, 750, 1000]);
+    expect(ticks(200, 'seconds')).toEqual([0, 60, 120, 180, 240]);
+  });
+
+  it('tells times in words', () => {
+    function Times() {
+      const { duration } = useI18n();
+      return <p>{[0.42, 65, 7200, 90_000].map(duration).join(' | ')}</p>;
+    }
+    show(<Times />, 'fi');
+    expect(screen.getByText('0,4 s | 1 min 5 s | 2 h | 1 pv 1 h')).toBeInTheDocument();
+  });
+});

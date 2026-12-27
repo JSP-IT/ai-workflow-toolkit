@@ -43,7 +43,7 @@ const PAGE = 100;
 const FINAL = new Set(['succeeded', 'partial', 'failed', 'cancelled']);
 const ENDED = ['succeeded', 'failed', 'skipped', 'cancelled'];
 
-const pause = (ms: number, signal: AbortSignal) =>
+export const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason as Error);
     const stop = () => (clearTimeout(timer), reject(signal.reason as Error));

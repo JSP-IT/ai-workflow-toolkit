@@ -67,6 +67,8 @@ export interface Template {
   definition: Definition;
   sampleInput: Record<string, unknown>;
   sampleFiles: { input: string; name: string }[];
+  /** The kinds of connections that have to be made and chosen first. */
+  needs: ConnectionKind[];
 }
 export interface Imported {
   workflow: Workflow;

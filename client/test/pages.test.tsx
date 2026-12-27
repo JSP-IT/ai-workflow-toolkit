@@ -300,6 +300,24 @@ describe('a connection to Security Audit Toolkit', () => {
   });
 });
 
+describe('a connection to RAG Quality Studio', () => {
+  afterEach(() => window.history.pushState(null, '', '/'));
+  it('is tried, and tells when its token expires', async () => {
+    const connection = { id: 'c1', name: 'Studio', kind: 'rag-quality', config: { baseUrl: 'https://quality.example.com' }, enabled: true, requireApproval: false, hasSecret: true };
+    const answers = [{ ok: true, expiresAt: '2027-03-27T10:00:00.000Z' }, { ok: true, expiresAt: null }, { ok: false, code: 'token_refused', message: 'x' }];
+    server({ 'GET /auth/status': ways(), 'GET /me': me(), 'GET /connections': [connection], 'POST /connections/c1/test': () => answers.shift() });
+    window.history.pushState(null, '', '/connections');
+    show(<App />);
+    const test = await screen.findByRole('button', { name: 'Try: Studio' });
+    await userEvent.click(test);
+    expect(await screen.findByText(/The token expires on .*2027/)).toBeInTheDocument();
+    await userEvent.click(test);
+    expect(await screen.findByText('The connection works.')).toBeInTheDocument();
+    await userEvent.click(test);
+    expect(await screen.findByText(/The token was not accepted/)).toBeInTheDocument();
+  });
+});
+
 describe('the dashboard', () => {
   it.each([['en', 'Mock AI (no language model)'], ['fi', 'Jäljitelmätekoäly (ei kielimallia)']] as const)('names the kind of the provider in the language of the page (%s)', async (locale, name) => {
     const none = { active: 0, waiting: 0, paused: 0, pendingApprovals: 0, succeeded: 0, failed: 0, cancelled: 0, averageSeconds: null, tokensIn: 5, tokensOut: 5, cost: null, publishedWorkflows: 0, daily: [], failedSteps: [], agents: [], workflows: [] };

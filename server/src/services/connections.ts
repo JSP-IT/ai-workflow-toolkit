@@ -40,6 +40,8 @@ export const CONNECTION_CONFIG = {
   rag: z.strictObject({ url }),
   /** Security Audit Toolkit, without /api/v1. The credential is an import token. */
   'security-audit': z.strictObject({ baseUrl: url }),
+  /** RAG Quality Studio, without /api/v1. The credential is a token of the level operator. */
+  'rag-quality': z.strictObject({ baseUrl: url }),
 } satisfies Record<ConnectionKind, z.ZodType>;
 
 export interface AiConfig {

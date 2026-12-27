@@ -7,14 +7,14 @@ import { useAuth } from '../auth.tsx';
 import { Card, Check, Confirm, Empty, ErrorNotice, Field, Loading, Modal, Notice, PageHeader, ProblemText, useAction, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
-const KINDS: ConnectionKind[] = ['ollama', 'openai', 'confidentialpath', 'distributed-ai', 'http', 'webhook', 'security-audit', 'rag', 'mock'];
+const KINDS: ConnectionKind[] = ['ollama', 'openai', 'confidentialpath', 'distributed-ai', 'http', 'webhook', 'security-audit', 'rag-quality', 'rag', 'mock'];
 const AI_FIELDS = ['baseUrl', 'defaultModel', 'embeddingModel', 'allowedModels', 'priceIn', 'priceOut'];
 /** The settings of each kind. The server checks the same. */
 const FIELDS: Record<ConnectionKind, string[]> = {
   mock: ['delayMs'], ollama: AI_FIELDS, openai: AI_FIELDS, confidentialpath: [...AI_FIELDS, 'dataClassification'], 'distributed-ai': [...AI_FIELDS, 'dataClassification'],
-  http: ['baseUrl', 'allowedMethods', 'authHeader', 'authPrefix'], webhook: ['url'], rag: ['url'], 'security-audit': ['baseUrl'],
+  http: ['baseUrl', 'allowedMethods', 'authHeader', 'authPrefix'], webhook: ['url'], rag: ['url'], 'security-audit': ['baseUrl'], 'rag-quality': ['baseUrl'],
 };
-const EXAMPLE: Partial<Record<ConnectionKind, string>> = { ollama: 'http://ollama:11434', openai: 'https://api.example.com/v1', http: 'https://api.example.com', webhook: 'https://example.com/hooks/in', rag: 'https://rag.example.com/evaluate', 'security-audit': 'https://audit.example.com' };
+const EXAMPLE: Partial<Record<ConnectionKind, string>> = { ollama: 'http://ollama:11434', openai: 'https://api.example.com/v1', http: 'https://api.example.com', webhook: 'https://example.com/hooks/in', rag: 'https://rag.example.com/evaluate', 'security-audit': 'https://audit.example.com', 'rag-quality': 'https://quality.example.com' };
 const NUMBERS = new Set(['priceIn', 'priceOut', 'delayMs']);
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const isAi = (k: ConnectionKind) => AI_KINDS.includes(k);
@@ -90,7 +90,7 @@ function ConnectionForm({ connection, onSaved, onClose }: { connection: Connecti
           );
         })}
         {kind !== 'mock' && !readOnly && (
-          <Field label={t(kind === 'webhook' || kind === 'security-audit' ? `connections.secret.${kind}` : 'connections.secret')} optional={kind !== 'webhook' && kind !== 'security-audit'} hint={connection?.hasSecret ? t('connections.secretKeep') : undefined}>
+          <Field label={t(kind === 'webhook' || kind === 'security-audit' || kind === 'rag-quality' ? `connections.secret.${kind}` : 'connections.secret')} optional={kind !== 'webhook' && kind !== 'security-audit' && kind !== 'rag-quality'} hint={connection?.hasSecret ? t('connections.secretKeep') : undefined}>
             {(p) => <input {...p} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />}
           </Field>
         )}
@@ -108,14 +108,14 @@ function ConnectionForm({ connection, onSaved, onClose }: { connection: Connecti
 }
 
 function Test({ connection }: { connection: Connection }) {
-  const { t } = useI18n();
-  const [result, setResult] = useState<{ ok: boolean; models?: string[]; code?: string; message?: string; details?: unknown } | null>(null);
+  const { t, dateTime } = useI18n();
+  const [result, setResult] = useState<{ ok: boolean; models?: string[]; expiresAt?: string | null; code?: string; message?: string; details?: unknown } | null>(null);
   const { busy, error, run } = useAction();
   return (
     <>
       <button type="button" className="btn btn--small" disabled={busy} aria-label={`${t('connections.test')}: ${connection.name}`} onClick={() => void run(async () => setResult(await api.post(`/connections/${connection.id}/test`)))}>{t('connections.test')}</button>
       <ErrorNotice error={error} />
-      {result && <Notice kind={result.ok ? 'success' : 'error'}>{result.ok ? <p>{t('connections.testOk', { models: result.models?.slice(0, 10).join(', ') || '–' })}</p> : <ProblemText problem={{ code: result.code!, message: result.message!, details: result.details }} />}</Notice>}
+      {result && <Notice kind={result.ok ? 'success' : 'error'}>{result.ok ? <p>{result.expiresAt ? t('connections.testOkUntil', { date: dateTime(result.expiresAt) }) : result.expiresAt === null ? t('connections.testOkPlain') : t('connections.testOk', { models: result.models?.slice(0, 10).join(', ') || '–' })}</p> : <ProblemText problem={{ code: result.code!, message: result.message!, details: result.details }} />}</Notice>}
     </>
   );
 }
@@ -149,7 +149,7 @@ export function Connections() {
             {may('inspect') && !may('admin') && <button type="button" className="btn btn--small" aria-label={`${t('connections.look')}: ${c.name}`} onClick={() => setEditing(c)}>{t('connections.look')}</button>}
             {may('admin') && (
               <div className="row">
-                {isAi(c.kind) && <Test connection={c} />}
+                {(isAi(c.kind) || c.kind === 'rag-quality') && <Test connection={c} />}
                 <button type="button" className="btn btn--small" aria-label={`${t('common.edit')}: ${c.name}`} onClick={() => setEditing(c)}>{t('common.edit')}</button>
                 {isAi(c.kind) && c.enabled && c.id !== byDefault && <button type="button" className="btn btn--small" disabled={busy} aria-label={`${t('connections.makeDefault')}: ${c.name}`} onClick={() => void run(async () => {
                   await api.patch('/settings', { defaultConnectionId: c.id });

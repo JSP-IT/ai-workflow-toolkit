@@ -5,6 +5,7 @@ import { json, many, one, violatedConstraint } from '../db/database.ts';
 import { BUILTIN_TOOLS } from '../engine/executors/agent.ts';
 import { badRequest, conflict, notFound, StepError } from '../errors.ts';
 import { Anything, audit, ID, LIST, Ok, okay, type AppContext, type Routes } from '../http.ts';
+import { ragQualityStudio } from '../integrations/rag-quality.ts';
 import { OutboundError } from '../outbound.ts';
 import { HIDDEN, redact } from '../redact.ts';
 import { AgentDefinitionSchema } from '../services/agents.ts';
@@ -130,14 +131,20 @@ export function resourceRoutes(routes: Routes, ctx: AppContext): void {
     },
   });
   routes.add({
-    method: 'POST', path: '/connections/{id}/test', tag: 'Connections', access: 'admin', summary: 'Try an AI connection', params: ID,
-    description: 'Asks the provider for its models. Other kinds of connections are not tried, because a request could have an effect.',
-    response: z.object({ ok: z.boolean(), models: z.array(z.string()).optional(), code: z.string().optional(), message: z.string().optional(), details: Anything.optional() }),
+    method: 'POST', path: '/connections/{id}/test', tag: 'Connections', access: 'admin', summary: 'Try a connection', params: ID,
+    description: 'Asks an AI provider for its models, and RAG Quality Studio whether the token is valid and may start runs. Other kinds of connections are not tried, because a request could have an effect.',
+    response: z.object({ ok: z.boolean(), models: z.array(z.string()).optional(), expiresAt: z.string().nullable().optional(), code: z.string().optional(), message: z.string().optional(), details: Anything.optional() }),
     handler: async ({ auth, params }) => {
       const row = await one<ConnectionRow>(db, 'SELECT * FROM connections WHERE org_id = $1 AND id = $2', [auth.orgId, params.id]);
       if (!row) throw notFound();
-      if (!AI_KINDS.includes(row.kind)) throw badRequest('connection_kind', 'Only AI connections can be tried');
+      const studio = row.kind === 'rag-quality';
+      if (!studio && !AI_KINDS.includes(row.kind)) throw badRequest('connection_kind', 'Only AI connections and RAG Quality Studio can be tried');
       try {
+        if (studio) {
+          const token = row.secret ? box.open(row.secret, secretContext('connections', row.id)) : undefined;
+          const { program } = await ragQualityStudio(outbound, { baseUrl: String(row.config.baseUrl), ...(token ? { token } : {}) }).info(AbortSignal.timeout(20_000));
+          return { ok: true, expiresAt: program?.expiresAt ?? null };
+        }
         return { ok: true, models: (await aiConnection(row, outbound, box).provider.models(AbortSignal.timeout(20_000))).slice(0, 500) };
       } catch (err) {
         return asProblem(err);

@@ -1,0 +1,180 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Weekly check of search quality",
+  "description": "Measures every Monday how well a RAG system finds the right sources, compares the result with the previous one and, when a person approves, sends what got worse to Security Audit Toolkit.",
+  "tags": [
+    "quality",
+    "RAG"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Start",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": []
+        }
+      },
+      {
+        "id": "measure",
+        "type": "quality.measure",
+        "name": "Measure search quality",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "compare": "previous",
+          "label": "Weekly check",
+          "language": "en"
+        }
+      },
+      {
+        "id": "worse",
+        "type": "flow.condition",
+        "name": "Did something get worse?",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "condition": "steps.measure.regressed > 0"
+        }
+      },
+      {
+        "id": "approve",
+        "type": "human.approval",
+        "name": "Should these be reported?",
+        "position": {
+          "x": 780,
+          "y": 36
+        },
+        "config": {
+          "data": {
+            "worse": "{{ join(map(steps.measure.regressions, it.ref + \": \" + it.explanation), \"\\n\") }}",
+            "improved": "{{ steps.measure.improved }}",
+            "errors": "{{ steps.measure.errors }}",
+            "comparison": "{{ steps.measure.comparisonUrl }}"
+          },
+          "editable": false,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Search got worse in {{ steps.measure.regressed }} questions",
+          "instructions": "Look at the comparison in RAG Quality Studio. If you approve, the list is sent to Security Audit Toolkit.",
+          "labels": {
+            "worse": "What got worse",
+            "improved": "Questions that got better",
+            "errors": "Questions that failed",
+            "comparison": "Comparison"
+          }
+        }
+      },
+      {
+        "id": "send",
+        "type": "findings.send",
+        "name": "Send the findings",
+        "position": {
+          "x": 1040,
+          "y": 36
+        },
+        "config": {
+          "source": "AI Workflow Toolkit",
+          "title": "Search quality got worse",
+          "findings": "map(steps.measure.regressions, { severity: \"medium\", code: it.ref, title: \"Search got worse in question \" + it.ref, detail: it.explanation })"
+        }
+      },
+      {
+        "id": "failed",
+        "type": "flow.condition",
+        "name": "Did some questions fail?",
+        "position": {
+          "x": 780,
+          "y": 218
+        },
+        "config": {
+          "condition": "steps.measure.errors > 0"
+        }
+      },
+      {
+        "id": "incomplete",
+        "type": "notify",
+        "name": "The result is incomplete",
+        "position": {
+          "x": 1040,
+          "y": 166
+        },
+        "config": {
+          "role": "operator",
+          "title": "Search quality: {{ steps.measure.errors }} of {{ steps.measure.questions }} questions failed",
+          "message": "{{ steps.measure.url }}"
+        }
+      },
+      {
+        "id": "fine",
+        "type": "notify",
+        "name": "Nothing got worse",
+        "position": {
+          "x": 1040,
+          "y": 296
+        },
+        "config": {
+          "role": "operator",
+          "title": "{{ steps.measure.compared ? \"Search quality has not got worse\" : \"Search quality was measured for the first time\" }}",
+          "message": "{{ steps.measure.url }}"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-measure",
+        "source": "start",
+        "output": "out",
+        "target": "measure"
+      },
+      {
+        "id": "measure:out-worse",
+        "source": "measure",
+        "output": "out",
+        "target": "worse"
+      },
+      {
+        "id": "worse:true-approve",
+        "source": "worse",
+        "output": "true",
+        "target": "approve"
+      },
+      {
+        "id": "approve:approved-send",
+        "source": "approve",
+        "output": "approved",
+        "target": "send"
+      },
+      {
+        "id": "worse:false-failed",
+        "source": "worse",
+        "output": "false",
+        "target": "failed"
+      },
+      {
+        "id": "failed:true-incomplete",
+        "source": "failed",
+        "output": "true",
+        "target": "incomplete"
+      },
+      {
+        "id": "failed:false-fine",
+        "source": "failed",
+        "output": "false",
+        "target": "fine"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

@@ -93,6 +93,8 @@ export async function addSampleData(ctx: AppContext, l: Locale): Promise<boolean
   const workflows = [];
   for (const make of TEMPLATES) {
     const template = make(l);
+    // The example organisation has no connections to other systems.
+    if (template.needs) continue;
     const created = await create(template.name, template.description, template.tags, template.definition);
     const files: Record<string, unknown[]> = {};
     for (const f of template.sampleFiles) (files[f.input] ??= []).push(await storeDocument(db, { orgId, name: f.name, mime: f.name.endsWith('.json') ? 'application/json' : f.name.endsWith('.md') ? 'text/markdown' : 'text/plain', content: Buffer.from(f.content), origin: 'upload', userId: operator, now: now() }));

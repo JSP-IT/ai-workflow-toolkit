@@ -9,6 +9,12 @@ import { NodeIcon } from '../components/NodeIcon.tsx';
 import { ErrorNotice, Loading, Modal, PageHeader, SearchBox, useAction, useLoader } from '../components/ui.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
+/** What has to be connected before the workflow can run. The others run as they are. */
+function Needs({ template }: { template: Template }) {
+  const { t } = useI18n();
+  return template.needs.length > 0 && <p>{t('templates.needs', { connections: template.needs.map((k) => t(`kind.${k}`)).join(', ') })}</p>;
+}
+
 export function Templates() {
   const { t, locale } = useI18n();
   const { may } = useAuth();
@@ -21,7 +27,7 @@ export function Templates() {
     const w = await api.post<Workflow>(path, body);
     await navigate(`/workflows/${w.id}`);
   });
-  const use = (x: Template) => make(`/templates/${x.key}/use`, { language: locale });
+  const use = (x: Template) => make(`/templates/${x.key}/use`, { language: locale, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   const shown = data?.filter((x) => `${x.name} ${x.description} ${x.tags.join(' ')}`.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <>
@@ -43,6 +49,7 @@ export function Templates() {
           <li key={x.key} className="card workflow-card">
             <h2>{x.name}</h2>
             <p className="muted">{x.description}</p>
+            <Needs template={x} />
             <div className="node-strip">{[...new Set(x.definition.nodes.map((n) => n.type))].filter((n) => n !== 'start').map((n) => <NodeIcon key={n} type={n} />)}</div>
             <div className="chips">{x.tags.map((tag) => <span key={tag} className="chip chip--tag">{tag}</span>)}</div>
             <div className="workflow-card__end">
@@ -55,6 +62,7 @@ export function Templates() {
       {open && (
         <Modal title={open.name} onClose={() => setOpen(null)} wide>
           <p>{open.description}</p>
+          <Needs template={open} />
           <Preview definition={open.definition} />
           {open.sampleFiles.length > 0 && (
             <>

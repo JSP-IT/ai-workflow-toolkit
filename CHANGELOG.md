@@ -17,6 +17,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The language and the appearance follow those of a common start page, when there is one on the same domain.
 - Single sign-on with Keycloak or another OpenID Connect service, off by default. Roles come from the service, and signing
   out works in both directions. See [Single sign-on](docs/single-sign-on.md).
+- A connection to RAG Quality Studio and the step *Measure search quality*: it starts a run, waits for it and tells which
+  questions got worse since the previous one. A new template measures every Monday and, when a person approves, sends what got
+  worse to Security Audit Toolkit.
 - `DATABASE_URL_FILE`, `SECRET_KEY_FILE` and `SETUP_CODE_FILE` read the value from a file.
 
 ### Fixed

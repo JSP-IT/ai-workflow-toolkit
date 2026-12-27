@@ -12,7 +12,7 @@ import { recordToolCall, useMcpTool } from '../tool-calls.ts';
 import type { Executor, StepContext, StepResult } from '../types.ts';
 
 /** Asks a person first when the administrator wants it for this connection or tool. Null: go on. */
-function permission(c: StepContext, needed: boolean, title: string, data: Record<string, unknown>): StepResult | null {
+export function permission(c: StepContext, needed: boolean, title: string, data: Record<string, unknown>): StepResult | null {
   if (!needed || c.run.dry_run) return null;
   // The permission is for exactly what the person saw. If a value has changed since then, they are asked again.
   const same = canonical(c.state.own?.seen) === canonical(JSON.parse(JSON.stringify(data)));

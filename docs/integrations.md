@@ -11,7 +11,8 @@ Everything here is optional. The application works on its own with the mock prov
 | [Security Audit Toolkit](#security-audit-toolkit) | Reports of security assessments | Its JSON report, `security-audit-report` 1 | Reports exported from version 0.1.0 with its demonstration data |
 | [Security Audit Toolkit](#sending-findings) | Sending findings for review | `security-audit-findings` 1 to `POST /api/v1/ingest` | Its released image 0.1.0: imports, a lost answer, an approval and a wrong token |
 | [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit) | Signed webhooks, both ways | `TimestampedHmacSha256V1` | Its documented signature |
-| [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio) | Measuring and using a RAG system | `rag-evaluation/1` | Its documented contract |
+| [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio) | Asking a RAG system and measuring a collection of this application | `rag-evaluation/1` | Its documented contract |
+| [RAG Quality Studio](#measuring-search-quality) | Measuring a RAG system by a schedule and noticing what got worse | Its REST API, `/api/v1/runs` and `/api/v1/comparisons` | Its development version with limited tokens and its demonstration data |
 | [mcp-capability-registry](https://github.com/JSP-IT/mcp-capability-registry) | Following changes of MCP servers | Its inventory file | Its documented format |
 
 ## AI providers
@@ -101,6 +102,58 @@ POST /your-endpoint
 
 The other way round, `POST /api/v1/collections/{id}/evaluate` answers in the same contract, so rag-quality-studio can measure
 a collection of this application.
+
+### Measuring search quality
+
+The step *Measure search quality* starts a run in RAG Quality Studio, waits for it and compares it with an earlier run. The
+studio asks the questions and calculates the figures. This application decides when to measure and what to do with the result.
+
+1. In RAG Quality Studio make a token for a program with the level **operator**, on the page *People*. It has a last day.
+2. Here an administrator makes a connection of the kind *RAG Quality Studio* with its address, without `/api/v1`, and the
+   token. *Try* tells whether the token is valid, whether it may start runs, and when it expires.
+3. Give the step the ids of the dataset and of the endpoint. They are at the end of the addresses of their pages.
+4. Choose what to compare with: the previous finished run of the same dataset and endpoint, a given run of the same dataset,
+   or nothing.
+
+| Result | |
+| --- | --- |
+| `runId`, `url` | The run and its page. The page begins with the address of the connection |
+| `questions`, `errors` | How many questions there were, and how many got no answer because of an error |
+| `metrics` | The figures as the studio gives them, for example `metrics.retrieval.mrr` |
+| `compared` | false when there was nothing to compare with, as on the first time |
+| `regressed`, `improved`, `mixed`, `unchanged` | Numbers of questions. null when nothing was compared |
+| `notCompared` | Questions that only one of the runs has |
+| `regressions` | The questions that got worse: `ref`, `reasons` and `explanation` |
+| `baseline`, `comparisonUrl` | The run compared with, and the page of the comparison |
+
+`reasons` has the codes of the studio, such as `rr_down` or `recall_down@5`, and `explanation` the same in words, in English or
+Finnish. The texts of the questions and answers stay in the studio.
+
+**Look at `errors` too.** A run is finished also when some questions failed, and then its figures tell less. On the first
+time nothing else shows it.
+
+The list can go to Security Audit Toolkit with *Send findings*. The step does not guess how severe a finding is: you choose it in
+the expression.
+
+```text
+map(steps.measure.regressions, { severity: "medium", code: it.ref, title: "Search got worse in question " + it.ref, detail: it.explanation })
+```
+
+The template *Weekly check of search quality* does all this: it measures every Monday, asks a person when something got
+worse, and sends the list after the approval. Choose the two connections and give the two ids before you publish it.
+
+- The run to compare with is chosen before the new one is started, and the choice is kept if the step has to be tried again.
+- The key of the step is sent as `Idempotency-Key`. After a restart of this server the step finds the run that it started. The
+  studio knows a key only together with the token: if you change the token while a step is unfinished, a second run can start.
+- If the studio itself is restarted during a run, the run ends as failed there. The step then starts a new one, as many times
+  as its settings allow.
+- When the time limit of the step ends or the workflow is cancelled, the run is cancelled in the studio. The limit is 30
+  minutes unless you change it, and at most an hour.
+- With *A person must allow every change* the step asks before it starts a run.
+- A dry run starts nothing. Evaluation of answers with a language model is not available through this step.
+
+> Tried with the real studio and its demonstration data: the comparison, tokens of two levels, a wrong and a revoked token,
+> restarts of both applications in the middle of a run, cancelling and the time limit. The automatic tests use a mock of the API.
 
 ## Webhooks
 

@@ -1,6 +1,8 @@
 -- Every table that belongs to an organisation has org_id, and every query of the application gives it. Where one row
 -- points at another of the same organisation, the foreign key includes org_id, so that the database refuses a link
 -- across organisations even if a query were wrong.
+--
+-- Values whose fields people have put in an order, such as the fields of an approval, are json: jsonb would sort them.
 
 CREATE TABLE organizations (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -96,7 +98,7 @@ CREATE TABLE mcp_tools (
   name text NOT NULL,
   title text NOT NULL DEFAULT '',
   description text NOT NULL DEFAULT '',
-  input_schema jsonb NOT NULL DEFAULT '{}',
+  input_schema json NOT NULL DEFAULT '{}',
   -- A tool is off until an administrator has looked at it, and again after its definition changes.
   enabled boolean NOT NULL DEFAULT false,
   require_approval boolean NOT NULL DEFAULT true,
@@ -114,7 +116,7 @@ CREATE TABLE agents (
   org_id uuid NOT NULL REFERENCES organizations ON DELETE CASCADE,
   name text NOT NULL,
   description text NOT NULL DEFAULT '',
-  definition jsonb NOT NULL,
+  definition json NOT NULL,
   revision integer NOT NULL DEFAULT 1,
   enabled boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL,
@@ -129,7 +131,7 @@ CREATE TABLE workflows (
   name text NOT NULL,
   description text NOT NULL DEFAULT '',
   tags text[] NOT NULL DEFAULT '{}',
-  draft jsonb NOT NULL,
+  draft json NOT NULL,
   -- Grows with every saved change. A save names the revision it changes, so two people cannot overwrite each other.
   revision integer NOT NULL DEFAULT 1,
   published_version_id uuid,
@@ -147,7 +149,7 @@ CREATE TABLE workflow_versions (
   number integer NOT NULL,
   -- published: has a number that people see. test: the draft as it was when someone tried it.
   kind text NOT NULL CHECK (kind IN ('published', 'test')),
-  definition jsonb NOT NULL,
+  definition json NOT NULL,
   note text NOT NULL DEFAULT '',
   created_by uuid REFERENCES users ON DELETE SET NULL,
   created_at timestamptz NOT NULL,
@@ -160,7 +162,7 @@ ALTER TABLE workflows ADD FOREIGN KEY (org_id, published_version_id) REFERENCES 
 -- A version is what a run is pinned to, so it can never change.
 CREATE FUNCTION refuse_version_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW.definition IS DISTINCT FROM OLD.definition OR NEW.number <> OLD.number OR NEW.workflow_id <> OLD.workflow_id THEN
+  IF NEW.definition::text <> OLD.definition::text OR NEW.number <> OLD.number OR NEW.workflow_id <> OLD.workflow_id THEN
     RAISE EXCEPTION 'A workflow version cannot be changed';
   END IF;
   RETURN NEW;
@@ -173,7 +175,7 @@ CREATE TABLE triggers (
   workflow_id uuid NOT NULL,
   kind text NOT NULL CHECK (kind IN ('schedule', 'webhook', 'upload', 'event')),
   name text NOT NULL,
-  config jsonb NOT NULL DEFAULT '{}',
+  config json NOT NULL DEFAULT '{}',
   secret text,
   enabled boolean NOT NULL DEFAULT true,
   next_run_at timestamptz,
@@ -196,9 +198,9 @@ CREATE TABLE runs (
   dry_run boolean NOT NULL DEFAULT false,
   source text NOT NULL,
   source_detail jsonb NOT NULL DEFAULT '{}',
-  input jsonb NOT NULL DEFAULT '{}',
+  input json NOT NULL DEFAULT '{}',
   variables jsonb NOT NULL DEFAULT '{}',
-  output jsonb,
+  output json,
   error jsonb,
   -- The agents and the versions of sub-workflows as they were at the start.
   pins jsonb NOT NULL DEFAULT '{}',
@@ -232,8 +234,8 @@ CREATE TABLE steps (
   attempt integer NOT NULL DEFAULT 0,
   -- Which ways out the step chose.
   outputs text[],
-  input jsonb,
-  output jsonb,
+  input json,
+  output json,
   error jsonb,
   -- What an unfinished step has to remember over a restart: items already done, an agent's conversation, a decision.
   state jsonb NOT NULL DEFAULT '{}',
@@ -287,7 +289,7 @@ CREATE TABLE approvals (
   kind text NOT NULL CHECK (kind IN ('approval', 'review', 'action')),
   title text NOT NULL,
   instructions text NOT NULL DEFAULT '',
-  data jsonb NOT NULL DEFAULT '{}',
+  data json NOT NULL DEFAULT '{}',
   editable boolean NOT NULL DEFAULT false,
   role text NOT NULL CHECK (role IN ('operator', 'editor', 'admin')),
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'expired', 'cancelled')),
@@ -324,10 +326,10 @@ CREATE TABLE tool_calls (
   step_id uuid NOT NULL,
   agent text,
   tool text NOT NULL,
-  arguments jsonb NOT NULL DEFAULT '{}',
+  arguments json NOT NULL DEFAULT '{}',
   -- ok, error, denied (not allowed), rejected (by a person) or simulated (a dry run)
   status text NOT NULL,
-  result jsonb,
+  result json,
   duration_ms integer,
   at timestamptz NOT NULL,
   FOREIGN KEY (org_id, run_id) REFERENCES runs (org_id, id) ON DELETE CASCADE

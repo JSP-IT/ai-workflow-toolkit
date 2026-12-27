@@ -376,7 +376,7 @@ export class Engine {
         run.variables = { ...run.variables, ...changed };
         await tx.query('UPDATE runs SET variables = variables || $2::jsonb WHERE id = $1', [run.id, json(changed)]);
       }
-      if (r.runOutput) await tx.query("UPDATE runs SET output = coalesce(output, '{}'::jsonb) || $2::jsonb WHERE id = $1", [run.id, json(r.runOutput)]);
+      if (r.runOutput) await tx.query("UPDATE runs SET output = CASE WHEN output IS NULL THEN $2::json ELSE (output::jsonb || $2::jsonb)::json END WHERE id = $1", [run.id, json(r.runOutput)]);
       await this.event(tx, run, 'step_succeeded', step.id, r.outputs ? { outputs: r.outputs } : {});
       return this.advance(tx, run);
     }

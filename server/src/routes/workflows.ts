@@ -29,8 +29,8 @@ const read = (v: unknown): Definition => {
   return d;
 };
 
-const SUMMARY = `w.id, w.name, w.description, w.tags, w.revision, v.number AS "publishedNumber", (v.id IS NULL OR v.definition <> w.draft) AS changed, w.archived_at IS NOT NULL AS archived,
-  w.updated_at AS "updatedAt", jsonb_array_length(w.draft->'nodes') - 1 AS steps, ARRAY(SELECT DISTINCT n->>'type' FROM jsonb_array_elements(w.draft->'nodes') n) AS "nodeTypes",
+const SUMMARY = `w.id, w.name, w.description, w.tags, w.revision, v.number AS "publishedNumber", (v.id IS NULL OR v.definition::text <> w.draft::text) AS changed, w.archived_at IS NOT NULL AS archived,
+  w.updated_at AS "updatedAt", json_array_length(w.draft->'nodes') - 1 AS steps, ARRAY(SELECT DISTINCT n->>'type' FROM json_array_elements(w.draft->'nodes') n) AS "nodeTypes",
   (SELECT jsonb_build_object('id', r.id, 'status', r.status, 'startedAt', r.started_at) FROM runs r WHERE r.workflow_id = w.id AND r.parent_run_id IS NULL ORDER BY r.started_at DESC LIMIT 1) AS "lastRun"`;
 const FROM = 'FROM workflows w LEFT JOIN workflow_versions v ON v.id = w.published_version_id';
 

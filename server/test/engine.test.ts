@@ -279,6 +279,21 @@ describe('people', () => {
   });
 });
 
+describe('order', () => {
+  it('keeps the fields of an approval and of a result in the order that people gave them', async () => {
+    const values = { zebra: '{{ 1 }}', id: '{{ 2 }}', apple: '{{ 3 }}' };
+    const id = await publish(o, 'Order', flow([start(), node('ask', 'human.approval', { title: 'Order?', data: values }), node('end', 'flow.output', { values })], 'start>ask, ask:approved>end'));
+    const run = await runNow(w, o, id);
+    const { items } = (await o.operator('GET', '/approvals')).body;
+    const asked = items.find((a: { runId: string }) => a.runId === run.id);
+    expect(Object.keys(asked.data)).toEqual(['zebra', 'id', 'apple']);
+    await o.operator('POST', `/approvals/${asked.id}/decide`, { decision: 'approved' });
+    await w.drain();
+    expect(Object.keys((await show(o, run.id)).output)).toEqual(['zebra', 'id', 'apple']);
+    expect(Object.keys((await o.editor('GET', `/workflows/${id}`)).body.draft.nodes[2].config.values)).toEqual(['zebra', 'id', 'apple']);
+  });
+});
+
 describe('control', () => {
   const two = flow([start(), node('ask', 'human.approval', { title: 'Go?' }), set('end', { v: '1' })], 'start>ask, ask:approved>end');
 

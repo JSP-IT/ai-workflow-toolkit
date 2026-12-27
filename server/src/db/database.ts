@@ -62,7 +62,7 @@ export async function many<R extends object>(db: Queryable, text: string, values
   return (await db.query<R>(text, values)).rows;
 }
 
-/** JSON for a jsonb column. PostgreSQL cannot store the character U+0000, which a file's text may have. */
+/** JSON for a json or jsonb column. PostgreSQL cannot store the character U+0000, which a file's text may have. */
 export const json = (v: unknown): string =>
   JSON.stringify(v ?? null, (_key, x: unknown) => (typeof x === 'string' && x.includes('\0') ? x.replaceAll('\0', '') : x));
 

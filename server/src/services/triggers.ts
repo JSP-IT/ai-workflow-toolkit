@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { many, one, type Queryable } from '../db/database.ts';
 import type { Engine, NewRun } from '../engine/engine.ts';
 import { transaction } from '../engine/engine.ts';
-import { HttpError } from '../errors.ts';
+import { HttpError, StepError } from '../errors.ts';
 import type { DocumentRef } from './documents.ts';
 import { checkInputs } from './workflows.ts';
 
@@ -69,7 +69,8 @@ export async function fire(engine: Engine, trigger: TriggerRow, scope: Record<st
   return result;
 }
 
-const message = (err: unknown) => (err instanceof Error ? err.message : 'error').slice(0, 300);
+/** Why a trigger could not start its workflow: a stable code, which the user interface explains. */
+const reason = (err: unknown) => (err instanceof HttpError || err instanceof StepError ? err.code : 'internal');
 
 /** Starts what is due. After a stop, a schedule starts once and not for every time that was missed. */
 export async function runSchedules(engine: Engine): Promise<number> {
@@ -87,7 +88,7 @@ export async function runSchedules(engine: Engine): Promise<number> {
         started++;
       } catch (err) {
         await tx.query('ROLLBACK TO SAVEPOINT fire');
-        await tx.query('UPDATE triggers SET last_error = $2 WHERE id = $1', [t.id, message(err)]);
+        await tx.query('UPDATE triggers SET last_error = $2 WHERE id = $1', [t.id, reason(err)]);
       }
       return true;
     });
@@ -105,7 +106,7 @@ export async function fireUpload(engine: Engine, orgId: string, document: Docume
     try {
       runs.push((await fire(engine, t, { document }, { key: document.id, detail: { document: document.name } })).runId);
     } catch (err) {
-      await db.query('UPDATE triggers SET last_error = $2 WHERE id = $1', [t.id, message(err)]);
+      await db.query('UPDATE triggers SET last_error = $2 WHERE id = $1', [t.id, reason(err)]);
     }
   }
   return runs;
@@ -133,7 +134,7 @@ export async function fireEvent(engine: Engine, orgId: string, event: IncomingEv
       // The key of the run includes that of the event, so an event that comes twice starts nothing twice.
       runs.push((await fire(engine, t, { event: { type: event.type, source: event.source, data: event.data } }, { key: event.key, detail: { event: event.type, source: event.source } })).runId);
     } catch (err) {
-      await db.query('UPDATE triggers SET last_error = $2 WHERE id = $1', [t.id, message(err)]);
+      await db.query('UPDATE triggers SET last_error = $2 WHERE id = $1', [t.id, reason(err)]);
     }
   }
   if (first) await db.query('UPDATE events SET runs = $2 WHERE id = $1', [first.id, runs]);

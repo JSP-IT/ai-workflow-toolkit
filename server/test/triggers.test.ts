@@ -41,7 +41,7 @@ describe('schedules', () => {
     await trigger(draft, 'schedule', { cron: '* * * * *' });
     w.clock.forward(60);
     expect(await runSchedules(engine)).toBe(0);
-    expect((await o.viewer('GET', `/workflows/${draft}/triggers`)).body[0].lastError).toContain('no published version');
+    expect((await o.viewer('GET', `/workflows/${draft}/triggers`)).body[0].lastError).toBe('not_published');
   });
 });
 

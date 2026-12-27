@@ -187,7 +187,7 @@ export class Engine {
       const name = (await one<{ name: string }>(tx, 'SELECT name FROM workflows WHERE id = $1', [run.workflow_id]))?.name ?? '';
       await tx.query(
         "INSERT INTO notifications (org_id, role, kind, title, message, run_id, step_key, created_at) VALUES ($1, 'operator', 'run_failed', $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING",
-        [run.org_id, name, error?.message ?? '', run.id, `run:${run.id}`, now],
+        [run.org_id, name, error?.code ?? '', run.id, `run:${run.id}`, now],
       );
     }
     if (run.parent_run_id && run.parent_step_id) {

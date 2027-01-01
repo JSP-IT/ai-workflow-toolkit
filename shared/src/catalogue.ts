@@ -396,6 +396,50 @@ export const NODE_TYPES: readonly NodeType[] = [
     keywords: 'download lataa excel',
   },
   {
+    type: 'draft.save',
+    group: 'documents',
+    icon: 'file-check',
+    label: t('Save a draft for another application', 'Tallenna luonnos toiseen sovellukseen'),
+    description: t(
+      'Makes a file that Quotation Calculator or Meeting Minutes can open. Put a human approval before it. When a value does not fit the file, a person is asked to correct it first.',
+      'Tekee tiedoston, jonka Tarjouslaskuri tai Kokousmuistio osaa avata. Laita sen edelle ihmisen hyväksyntä. Jos jokin arvo ei sovi tiedostoon, ihmistä pyydetään ensin korjaamaan se.',
+    ),
+    fields: [
+      {
+        key: 'format',
+        kind: 'select',
+        label: t('Kind of the draft', 'Luonnoksen laji'),
+        required: true,
+        default: 'quotation-draft',
+        options: [
+          { value: 'quotation-draft', label: t('Quotation, for Quotation Calculator', 'Tarjous Tarjouslaskuriin') },
+          { value: 'meeting-minutes-draft', label: t('Minutes of a meeting, for Meeting Minutes', 'Kokouksen muistio Kokousmuistioon') },
+        ],
+      },
+      fileName,
+      {
+        key: 'data',
+        kind: 'values',
+        label: t('Content', 'Sisältö'),
+        required: true,
+        default: {},
+        help: t(
+          'Quotation: title, customer, description, deadline, rows. Minutes: title, date, summary, participants, topics, decisions, actions. A list can be a text with one on each line.',
+          'Tarjous: title, customer, description, deadline, rows. Muistio: title, date, summary, participants, topics, decisions, actions. Luettelo voi olla teksti, jossa on yksi rivillä.',
+        ),
+      },
+      { key: 'language', kind: 'select', label: t('Language of the corrections', 'Korjauspyynnön kieli'), default: 'en', options: [{ value: 'en', label: t('English', 'Englanti') }, { value: 'fi', label: t('Finnish', 'Suomi') }] },
+      { ...approvalFields[2]!, label: t('Who may correct', 'Kuka saa korjata') },
+    ],
+    outputs: [
+      { id: 'saved', label: t('Saved', 'Tallennettu') },
+      { id: 'rejected', label: t('Rejected', 'Hylätty') },
+    ],
+    results: [...DOCUMENT, { key: 'comment', label: t('Comment of the person who rejected', 'Hylkääjän kommentti') }],
+    waits: true,
+    keywords: 'business suite quotation minutes tarjous muistio json',
+  },
+  {
     type: 'email.prepare',
     group: 'documents',
     icon: 'mail',

@@ -1,0 +1,211 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Quotation draft for Quotation Calculator",
+  "description": "Picks out the work and the quantities from a request, lets a person correct them and saves a file that Quotation Calculator can open. The prices are decided there: the AI proposes none.",
+  "tags": [
+    "sales",
+    "Business Suite"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Request arrives",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "request",
+              "label": "Customer's request",
+              "type": "longtext",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "needs",
+        "type": "ai.extract",
+        "name": "Pick out the work",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title",
+              "type": "text",
+              "required": true,
+              "description": "Work, the name of the work in a few words"
+            },
+            {
+              "name": "customer",
+              "label": "Customer",
+              "type": "text",
+              "required": true,
+              "description": "Customer, Company"
+            },
+            {
+              "name": "description",
+              "label": "Description of the work",
+              "type": "text",
+              "required": false,
+              "description": "Description, what the customer wants in one to three sentences"
+            },
+            {
+              "name": "rows",
+              "label": "Rows",
+              "type": "list",
+              "required": true,
+              "description": "Needed, every piece of work and product"
+            },
+            {
+              "name": "deadline",
+              "label": "Wanted by",
+              "type": "date",
+              "required": false,
+              "description": "Wanted by, Deadline"
+            }
+          ],
+          "maxTokens": 2048,
+          "text": "{{ input.request }}",
+          "hints": "Write each row as: description; quantity; unit. For example: Training of the staff; 3; h. When the material does not give the quantity, leave it empty: Training of the staff; ; h. Never write prices or sums of money. Write in English."
+        },
+        "settings": {
+          "maxAttempts": 2,
+          "backoffSeconds": 10,
+          "timeoutSeconds": 900,
+          "onError": "continue"
+        }
+      },
+      {
+        "id": "review",
+        "type": "human.approval",
+        "name": "Check the draft",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "data": {
+            "title": "{{ steps.needs.data.title }}",
+            "customer": "{{ steps.needs.data.customer }}",
+            "description": "{{ steps.needs.data.description }}\n",
+            "deadline": "{{ steps.needs.data.deadline }}",
+            "rows": "{{ join(steps.needs.data.rows ?? [], \"\\n\") + \"\\n\" }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Quotation draft: {{ coalesce(steps.needs.data.title, \"fill in the fields\") }}",
+          "instructions": "The AI has proposed these. Compare them with the request and correct them. Add what is missing and remove what does not belong. You give the prices in Quotation Calculator. The request was:\n\n{{ input.request }}",
+          "labels": {
+            "description": "Description of the work",
+            "rows": "Rows (one on each line: description; quantity; unit)"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "draft.save",
+        "name": "Save the file",
+        "position": {
+          "x": 780,
+          "y": 62
+        },
+        "config": {
+          "format": "quotation-draft",
+          "data": {
+            "title": "{{ steps.review.data.title }}",
+            "customer": "{{ steps.review.data.customer }}",
+            "description": "{{ steps.review.data.description }}",
+            "deadline": "{{ steps.review.data.deadline }}",
+            "rows": "{{ steps.review.data.rows }}"
+          },
+          "language": "en",
+          "role": "operator",
+          "fileName": "quotation-draft-{{ today() }}"
+        }
+      },
+      {
+        "id": "declined",
+        "type": "notify",
+        "name": "Tell about the rejection",
+        "position": {
+          "x": 1040,
+          "y": 218
+        },
+        "config": {
+          "role": "operator",
+          "title": "A quotation draft was rejected",
+          "message": "{{ coalesce(steps.save.comment, steps.review.comment) }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Result",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "file": "{{ steps.save.document }}"
+          },
+          "labels": {
+            "file": "File for Quotation Calculator"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-needs",
+        "source": "start",
+        "output": "out",
+        "target": "needs"
+      },
+      {
+        "id": "needs:out-review",
+        "source": "needs",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-save",
+        "source": "review",
+        "output": "approved",
+        "target": "save"
+      },
+      {
+        "id": "review:rejected-declined",
+        "source": "review",
+        "output": "rejected",
+        "target": "declined"
+      },
+      {
+        "id": "save:saved-result",
+        "source": "save",
+        "output": "saved",
+        "target": "result"
+      },
+      {
+        "id": "save:rejected-declined",
+        "source": "save",
+        "output": "rejected",
+        "target": "declined"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

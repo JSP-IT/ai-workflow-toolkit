@@ -261,6 +261,24 @@ Saves data as a CSV, JSON or text file that people can download.
 
 Gives: `document` (The document), `document.id` (Id of the document).
 
+### Save a draft for another application
+
+`draft.save` · Finnish: Tallenna luonnos toiseen sovellukseen
+
+Makes a file that Quotation Calculator or Meeting Minutes can open. Put a human approval before it. When a value does not fit the file, a person is asked to correct it first.
+
+| Setting | Name | Kind | |
+| --- | --- | --- | --- |
+| `format` | Kind of the draft | select | required; one of `quotation-draft`, `meeting-minutes-draft`; default `quotation-draft` |
+| `fileName` | File name | template | required |
+| `data` | Content | values | required |
+| `language` | Language of the corrections | select | one of `en`, `fi`; default `en` |
+| `role` | Who may correct | select | one of `operator`, `editor`, `admin`; default `operator` |
+
+Gives: `document` (The document), `document.id` (Id of the document), `comment` (Comment of the person who rejected).
+
+Ways out: `saved` (Saved), `rejected` (Rejected).
+
 ### Prepare an email
 
 `email.prepare` · Finnish: Valmistele sähköposti

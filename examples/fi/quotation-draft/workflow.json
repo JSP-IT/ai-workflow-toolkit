@@ -1,0 +1,211 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Tarjousluonnos Tarjouslaskuriin",
+  "description": "Poimii pyynnöstä työt ja määrät, antaa ihmisen korjata ne ja tallentaa tiedoston, jonka Tarjouslaskuri osaa avata. Hinnat päätetään siellä: tekoäly ei ehdota niitä.",
+  "tags": [
+    "myynti",
+    "Business Suite"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Pyyntö saapuu",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "request",
+              "label": "Asiakkaan pyyntö",
+              "type": "longtext",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "needs",
+        "type": "ai.extract",
+        "name": "Poimi työt",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Otsikko",
+              "type": "text",
+              "required": true,
+              "description": "Työ, työn nimi muutamalla sanalla"
+            },
+            {
+              "name": "customer",
+              "label": "Asiakas",
+              "type": "text",
+              "required": true,
+              "description": "Asiakas, Yritys"
+            },
+            {
+              "name": "description",
+              "label": "Työn kuvaus",
+              "type": "text",
+              "required": false,
+              "description": "Kuvaus, mitä asiakas haluaa yhdestä kolmeen virkkeellä"
+            },
+            {
+              "name": "rows",
+              "label": "Rivit",
+              "type": "list",
+              "required": true,
+              "description": "Tarvitaan, jokainen työ ja tuote"
+            },
+            {
+              "name": "deadline",
+              "label": "Toivottu valmistuminen",
+              "type": "date",
+              "required": false,
+              "description": "Toivottu valmistuminen, Määräaika"
+            }
+          ],
+          "maxTokens": 2048,
+          "text": "{{ input.request }}",
+          "hints": "Kirjoita jokainen rivi muodossa: kuvaus; määrä; yksikkö. Esimerkiksi: Henkilökunnan koulutus; 3; h. Kun aineisto ei kerro määrää, jätä se tyhjäksi: Henkilökunnan koulutus; ; h. Älä koskaan kirjoita hintoja tai rahasummia. Kirjoita suomeksi."
+        },
+        "settings": {
+          "maxAttempts": 2,
+          "backoffSeconds": 10,
+          "timeoutSeconds": 900,
+          "onError": "continue"
+        }
+      },
+      {
+        "id": "review",
+        "type": "human.approval",
+        "name": "Tarkista luonnos",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "data": {
+            "title": "{{ steps.needs.data.title }}",
+            "customer": "{{ steps.needs.data.customer }}",
+            "description": "{{ steps.needs.data.description }}\n",
+            "deadline": "{{ steps.needs.data.deadline }}",
+            "rows": "{{ join(steps.needs.data.rows ?? [], \"\\n\") + \"\\n\" }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Tarjousluonnos: {{ coalesce(steps.needs.data.title, \"täytä kentät\") }}",
+          "instructions": "Tekoäly on ehdottanut näitä. Vertaa niitä pyyntöön ja korjaa ne. Lisää puuttuvat ja poista ylimääräiset. Hinnat annat Tarjouslaskurissa. Pyyntö oli:\n\n{{ input.request }}",
+          "labels": {
+            "description": "Työn kuvaus",
+            "rows": "Rivit (yksi rivillä: kuvaus; määrä; yksikkö)"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "draft.save",
+        "name": "Tallenna tiedosto",
+        "position": {
+          "x": 780,
+          "y": 62
+        },
+        "config": {
+          "format": "quotation-draft",
+          "data": {
+            "title": "{{ steps.review.data.title }}",
+            "customer": "{{ steps.review.data.customer }}",
+            "description": "{{ steps.review.data.description }}",
+            "deadline": "{{ steps.review.data.deadline }}",
+            "rows": "{{ steps.review.data.rows }}"
+          },
+          "language": "fi",
+          "role": "operator",
+          "fileName": "tarjousluonnos-{{ today() }}"
+        }
+      },
+      {
+        "id": "declined",
+        "type": "notify",
+        "name": "Ilmoita hylkäyksestä",
+        "position": {
+          "x": 1040,
+          "y": 218
+        },
+        "config": {
+          "role": "operator",
+          "title": "Tarjousluonnosta ei hyväksytty",
+          "message": "{{ coalesce(steps.save.comment, steps.review.comment) }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Tulos",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "file": "{{ steps.save.document }}"
+          },
+          "labels": {
+            "file": "Tiedosto Tarjouslaskuriin"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-needs",
+        "source": "start",
+        "output": "out",
+        "target": "needs"
+      },
+      {
+        "id": "needs:out-review",
+        "source": "needs",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-save",
+        "source": "review",
+        "output": "approved",
+        "target": "save"
+      },
+      {
+        "id": "review:rejected-declined",
+        "source": "review",
+        "output": "rejected",
+        "target": "declined"
+      },
+      {
+        "id": "save:saved-result",
+        "source": "save",
+        "output": "saved",
+        "target": "result"
+      },
+      {
+        "id": "save:rejected-declined",
+        "source": "save",
+        "output": "rejected",
+        "target": "declined"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

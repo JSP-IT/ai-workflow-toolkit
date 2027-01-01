@@ -1,6 +1,7 @@
-import { asText, casesOf, evaluate, itemFieldsOf, truthy } from '@awt/shared';
+import { asText, casesOf, evaluate, itemFieldsOf, truthy, type Locale } from '@awt/shared';
 import { parse } from 'csv-parse/sync';
 import { StepError } from '../../errors.ts';
+import { correctedDraft, draftFile, draftForm, draftProblems, readDraft, type DraftContent, type DraftFormat } from '../../integrations/business-drafts.ts';
 import { readSecurityReport } from '../../integrations/security-report.ts';
 import { documentIds, documentText, markdownToHtml, markdownToPdf, safeFileName, storeDocument, toCsv } from '../../services/documents.ts';
 import type { ApprovalRequest, Executor, Item, ItemDecision, StepContext, StepResult } from '../types.ts';
@@ -177,6 +178,31 @@ const exportFile: Executor = async (c) => {
   return { done: true, output: { document: await save(c, name, format, Buffer.from(text, 'utf8')) } };
 };
 
+/**
+ * A file that another application opens. Values that the format does not allow are never written: a person corrects them, as
+ * many times as is needed. Until then there is no file, and a dry run makes none.
+ */
+const saveDraft: Executor = async (c) => {
+  const format = asText(c.node.config.format) as DraftFormat;
+  const l = (c.node.config.language as Locale | undefined) ?? 'en';
+  const decision = c.state.decision;
+  let content = (c.state.own?.content as DraftContent | undefined) ?? readDraft(format, (c.value('data') ?? {}) as Record<string, unknown>, l);
+  if (decision && decision.decision !== 'approved') return { done: true, output: { document: null, decision: 'rejected', comment: decision.comment }, outputs: ['rejected'] };
+  if (decision?.data) content = correctedDraft(format, content, decision.data, l);
+  c.showInput({ format, ...content });
+  const errors = draftProblems(format, content, l);
+  if (c.run.dry_run) return { done: true, output: { simulated: true, document: null, errors }, outputs: ['saved'] };
+  if (errors.length > 0) {
+    const [title, instructions] = l === 'fi' ? ['Luonnosta pitää korjata ennen tallennusta', 'Tiedostoa ei ole vielä tehty. Korjaa nämä:'] : ['The draft needs correcting before it is saved', 'The file has not been made yet. Correct these:'];
+    const role = (c.node.config.role as ApprovalRequest['role']) ?? 'operator';
+    return { wait: 'approval', approval: { kind: 'approval', title, instructions: `${instructions}\n\n${errors.map((e) => `- ${e}`).join('\n')}`, data: draftForm(format, content, l), editable: true, role }, own: { content } };
+  }
+  // The run is the draft. Only when one workflow makes two files of the same kind, they need ids that tell them apart.
+  const alone = c.definition.nodes.filter((n) => n.type === c.node.type && n.config.format === format).length === 1;
+  const text = draftFile(format, content, { id: alone ? c.run.id : `${c.run.id}:${c.node.id}`, now: c.now() });
+  return { done: true, output: { document: await save(c, c.text('fileName'), 'json', Buffer.from(text, 'utf8')) }, outputs: ['saved'] };
+};
+
 const header = (s: string) => {
   const line = s.replace(/[\r\n]+/g, ' ').trim();
   return /^[\x20-\x7e]*$/.test(line) ? line : `=?UTF-8?B?${Buffer.from(line, 'utf8').toString('base64')}?=`;
@@ -258,6 +284,7 @@ export const basicExecutors: Record<string, Executor> = {
   'doc.read': read,
   'doc.generate': createDocument,
   'file.export': exportFile,
+  'draft.save': saveDraft,
   'email.prepare': email,
   'data.transform': transform,
   'data.variables': variables,

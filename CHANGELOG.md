@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Two templates whose result is a file for an application of Business Suite: the work and the quantities of a customer's request for
+  Quotation Calculator, and the minutes of a meeting for Meeting Minutes. The AI proposes, a person corrects and approves, and only
+  then is the file made. A quotation draft has no prices. Both applications are optional, and nothing is sent to them. See
+  [Drafts for Quotation Calculator and Meeting Minutes](docs/business-suite-files.md).
+- The step *Save a draft for another application* checks a draft against every limit of its file. When something does not fit, it
+  tells what is wrong and asks a person to correct it, as many times as needed.
+
+### Changed
+
+- In an approval a text that has a line break gets a field of several lines also when it is short, and keeps it while it is edited.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

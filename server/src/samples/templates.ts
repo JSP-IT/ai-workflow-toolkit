@@ -267,6 +267,143 @@ const quotation = (l: Locale): Template => {
   };
 };
 
+/** The settings of a step that asks a model: a small one on an ordinary computer may need minutes. Without a usable answer a person fills in the fields. */
+const PATIENT: NodeSettings = { maxAttempts: 2, backoffSeconds: 10, timeoutSeconds: 900, onError: 'continue' };
+/** A list as text that a person can edit. A line break at the end gives a field several lines also when the model found nothing. */
+const editable = (list: string) => `{{ join(${list} ?? [], "\\n") + "\\n" }}`;
+
+const quotationDraft = (l: Locale): Template => {
+  const t = (en: string, f: string) => (l === 'fi' ? f : en);
+  return {
+    key: 'quotation-draft',
+    name: t('Quotation draft for Quotation Calculator', 'Tarjousluonnos Tarjouslaskuriin'),
+    description: t(
+      'Picks out the work and the quantities from a request, lets a person correct them and saves a file that Quotation Calculator can open. The prices are decided there: the AI proposes none.',
+      'Poimii pyynnöstä työt ja määrät, antaa ihmisen korjata ne ja tallentaa tiedoston, jonka Tarjouslaskuri osaa avata. Hinnat päätetään siellä: tekoäly ei ehdota niitä.',
+    ),
+    tags: [t('sales', 'myynti'), 'Business Suite'],
+    definition: build(
+      [{ name: 'request', label: t("Customer's request", 'Asiakkaan pyyntö'), type: 'longtext', required: true }],
+      t('Request arrives', 'Pyyntö saapuu'),
+      [
+        ['needs', 'ai.extract', t('Pick out the work', 'Poimi työt'), 1, 0, {
+          text: '{{ input.request }}',
+          fields: [
+            { name: 'title', label: t('Title', 'Otsikko'), type: 'text', required: true, description: t('Work, the name of the work in a few words', 'Työ, työn nimi muutamalla sanalla') },
+            { name: 'customer', label: t('Customer', 'Asiakas'), type: 'text', required: true, description: t('Customer, Company', 'Asiakas, Yritys') },
+            { name: 'description', label: t('Description of the work', 'Työn kuvaus'), type: 'text', required: false, description: t('Description, what the customer wants in one to three sentences', 'Kuvaus, mitä asiakas haluaa yhdestä kolmeen virkkeellä') },
+            { name: 'rows', label: t('Rows', 'Rivit'), type: 'list', required: true, description: t('Needed, every piece of work and product', 'Tarvitaan, jokainen työ ja tuote') },
+            { name: 'deadline', label: t('Wanted by', 'Toivottu valmistuminen'), type: 'date', required: false, description: t('Wanted by, Deadline', 'Toivottu valmistuminen, Määräaika') },
+          ],
+          hints: t(
+            'Write each row as: description; quantity; unit. For example: Training of the staff; 3; h. When the material does not give the quantity, leave it empty: Training of the staff; ; h. Never write prices or sums of money. Write in English.',
+            'Kirjoita jokainen rivi muodossa: kuvaus; määrä; yksikkö. Esimerkiksi: Henkilökunnan koulutus; 3; h. Kun aineisto ei kerro määrää, jätä se tyhjäksi: Henkilökunnan koulutus; ; h. Älä koskaan kirjoita hintoja tai rahasummia. Kirjoita suomeksi.',
+          ),
+          maxTokens: 2048,
+        }, PATIENT],
+        ['review', 'human.approval', t('Check the draft', 'Tarkista luonnos'), 2, 0, {
+          title: t('Quotation draft: {{ coalesce(steps.needs.data.title, "fill in the fields") }}', 'Tarjousluonnos: {{ coalesce(steps.needs.data.title, "täytä kentät") }}'),
+          instructions: t(
+            'The AI has proposed these. Compare them with the request and correct them. Add what is missing and remove what does not belong. You give the prices in Quotation Calculator. The request was:\n\n{{ input.request }}',
+            'Tekoäly on ehdottanut näitä. Vertaa niitä pyyntöön ja korjaa ne. Lisää puuttuvat ja poista ylimääräiset. Hinnat annat Tarjouslaskurissa. Pyyntö oli:\n\n{{ input.request }}',
+          ),
+          data: { title: '{{ steps.needs.data.title }}', customer: '{{ steps.needs.data.customer }}', description: '{{ steps.needs.data.description }}\n', deadline: '{{ steps.needs.data.deadline }}', rows: editable('steps.needs.data.rows') },
+          labels: { description: t('Description of the work', 'Työn kuvaus'), rows: t('Rows (one on each line: description; quantity; unit)', 'Rivit (yksi rivillä: kuvaus; määrä; yksikkö)') },
+          editable: true,
+          role: 'operator',
+        }],
+        ['save', 'draft.save', t('Save the file', 'Tallenna tiedosto'), 3, -0.6, {
+          format: 'quotation-draft', fileName: t('quotation-draft-{{ today() }}', 'tarjousluonnos-{{ today() }}'), language: l,
+          data: Object.fromEntries(['title', 'customer', 'description', 'deadline', 'rows'].map((k) => [k, `{{ steps.review.data.${k} }}`])),
+        }],
+        ['declined', 'notify', t('Tell about the rejection', 'Ilmoita hylkäyksestä'), 4, 0.6, { title: t('A quotation draft was rejected', 'Tarjousluonnosta ei hyväksytty'), message: '{{ coalesce(steps.save.comment, steps.review.comment) }}', role: 'operator' }],
+        ['result', 'flow.output', t('Result', 'Tulos'), 4, -0.6, { values: { file: '{{ steps.save.document }}' }, labels: { file: t('File for Quotation Calculator', 'Tiedosto Tarjouslaskuriin') } }],
+      ],
+      [['start', 'needs'], ['needs', 'review'], ['review', 'save', 'approved'], ['review', 'declined', 'rejected'], ['save', 'result', 'saved'], ['save', 'declined', 'rejected']],
+    ),
+    sampleInput: {
+      request: t(
+        'Customer: Green Valley Bakery\nWork: Website with online orders\nDescription: A new website with online orders for the bakery.\nNeeded:\n- Design and building of the website; 40; h\n- Training of the staff; 3; h\n- Logo on the front page; 1; pcs\nWanted by: 2027-02-26\n\nWe have photographs ready. Please send us a quotation this week.',
+        'Asiakas: Vihreän laakson leipomo\nTyö: Verkkosivut ja verkkotilaukset\nKuvaus: Leipomolle uudet verkkosivut, joilla voi tehdä tilauksia.\nTarvitaan:\n- Verkkosivujen suunnittelu ja toteutus; 40; h\n- Henkilökunnan koulutus; 2,5; h\n- Logo etusivulle; 1; kpl\nToivottu valmistuminen: 26.2.2027\n\nValokuvat ovat valmiina. Lähettäisittekö tarjouksen tällä viikolla.',
+      ),
+    },
+    sampleFiles: [],
+  };
+};
+
+const minutesDraft = (l: Locale): Template => {
+  const t = (en: string, f: string) => (l === 'fi' ? f : en);
+  return {
+    key: 'minutes-draft',
+    name: t('Minutes for Meeting Minutes', 'Muistion luonnos Kokousmuistioon'),
+    description: t(
+      'Reads the notes of a meeting, sorts them into topics, decisions and actions, lets a person correct them and saves a file that Meeting Minutes can open.',
+      'Lukee kokouksen muistiinpanot, jäsentää ne asiakohdiksi, päätöksiksi ja tehtäviksi, antaa ihmisen korjata ne ja tallentaa tiedoston, jonka Kokousmuistio osaa avata.',
+    ),
+    tags: [t('meetings', 'kokoukset'), 'Business Suite'],
+    definition: build(
+      [{ name: 'notes', label: t('Notes of the meeting', 'Kokouksen muistiinpanot'), type: 'longtext', required: true }],
+      t('Notes arrive', 'Muistiinpanot saapuvat'),
+      [
+        ['read', 'ai.extract', t('Sort the notes', 'Jäsennä muistiinpanot'), 1, 0, {
+          text: '{{ input.notes }}',
+          fields: [
+            { name: 'title', label: t('Title', 'Otsikko'), type: 'text', required: true, description: t('Meeting, the name of the meeting', 'Kokous, kokouksen nimi') },
+            { name: 'date', label: t('Date', 'Päivä'), type: 'date', required: false, description: t('Date, the day of the meeting', 'Päivä, kokouksen päivä') },
+            { name: 'summary', label: t('Summary', 'Yhteenveto'), type: 'text', required: false, description: t('Summary, the meeting in one to three sentences', 'Yhteenveto, kokous yhdestä kolmeen virkkeellä') },
+            { name: 'participants', label: t('Participants', 'Osallistujat'), type: 'list', required: false, description: t('Present, names of the people who were there', 'Läsnä, paikalla olleiden nimet') },
+            { name: 'topics', label: t('Topics', 'Asiakohdat'), type: 'list', required: false, description: t('Topics, what was discussed', 'Asiat, mistä puhuttiin') },
+            { name: 'decisions', label: t('Decisions', 'Päätökset'), type: 'list', required: false, description: t('Decisions, what was decided', 'Päätökset, mitä päätettiin') },
+            { name: 'actions', label: t('Actions', 'Tehtävät'), type: 'list', required: false, description: t('Actions, what somebody promised to do', 'Tehtävät, mitä joku lupasi tehdä') },
+          ],
+          hints: t(
+            'Write each topic as: heading: notes. Write each action as: what to do; who; day as YYYY-MM-DD. For example: Order the sensors; Aino Example; 2027-02-01. Leave out the person or the day that the material does not give: Order the sensors; ; . Write in English.',
+            'Kirjoita jokainen asiakohta muodossa: otsikko: muistiinpanot. Kirjoita jokainen tehtävä muodossa: mitä tehdään; kuka; päivä muodossa VVVV-KK-PP. Esimerkiksi: Tilaa anturit; Aino Esimerkki; 2027-02-01. Jätä tyhjäksi henkilö tai päivä, jota aineisto ei kerro: Tilaa anturit; ; . Kirjoita suomeksi.',
+          ),
+          maxTokens: 4096,
+        }, PATIENT],
+        ['review', 'human.approval', t('Check the minutes', 'Tarkista muistio'), 2, 0, {
+          title: t('Minutes: {{ coalesce(steps.read.data.title, "fill in the fields") }}', 'Muistio: {{ coalesce(steps.read.data.title, "täytä kentät") }}'),
+          instructions: t(
+            'The AI has sorted the notes. Compare the minutes with them and correct them, above all the names, the days and what was decided. Add what is missing and remove what was not said. The notes are in the last field.',
+            'Tekoäly on jäsentänyt muistiinpanot. Vertaa muistiota niihin ja korjaa se, ennen kaikkea nimet, päivät ja päätökset. Lisää puuttuvat ja poista se, mitä ei sanottu. Muistiinpanot ovat viimeisessä kentässä.',
+          ),
+          data: {
+            title: '{{ steps.read.data.title }}', date: '{{ steps.read.data.date }}', participants: editable('steps.read.data.participants'), summary: '{{ steps.read.data.summary }}\n',
+            topics: editable('steps.read.data.topics'), decisions: editable('steps.read.data.decisions'), actions: editable('steps.read.data.actions'),
+            // Not in the instructions, which are cut when they are long.
+            notes: '{{ input.notes }}',
+          },
+          labels: {
+            summary: t('Summary', 'Yhteenveto'),
+            participants: t('Participants (one on each line)', 'Osallistujat (yksi rivillä)'),
+            topics: t('Topics (one on each line: heading: notes)', 'Asiakohdat (yksi rivillä: otsikko: muistiinpanot)'),
+            decisions: t('Decisions (one on each line)', 'Päätökset (yksi rivillä)'),
+            actions: t('Actions (one on each line: what to do; who; by which day)', 'Tehtävät (yksi rivillä: mitä tehdään; kuka; mihin päivään mennessä)'),
+            notes: t('The notes, only to compare with', 'Muistiinpanot, vain vertailua varten'),
+          },
+          editable: true,
+          role: 'operator',
+        }],
+        ['save', 'draft.save', t('Save the file', 'Tallenna tiedosto'), 3, -0.6, {
+          format: 'meeting-minutes-draft', fileName: t('meeting-minutes-draft-{{ today() }}', 'kokousmuistion-luonnos-{{ today() }}'), language: l,
+          data: Object.fromEntries(['title', 'date', 'summary', 'participants', 'topics', 'decisions', 'actions'].map((k) => [k, `{{ steps.review.data.${k} }}`])),
+        }],
+        ['declined', 'notify', t('Tell about the rejection', 'Ilmoita hylkäyksestä'), 4, 0.6, { title: t('The minutes of a meeting were rejected', 'Kokouksen muistiota ei hyväksytty'), message: '{{ coalesce(steps.save.comment, steps.review.comment) }}', role: 'operator' }],
+        ['result', 'flow.output', t('Result', 'Tulos'), 4, -0.6, { values: { file: '{{ steps.save.document }}' }, labels: { file: t('File for Meeting Minutes', 'Tiedosto Kokousmuistioon') } }],
+      ],
+      [['start', 'read'], ['read', 'review'], ['review', 'save', 'approved'], ['review', 'declined', 'rejected'], ['save', 'result', 'saved'], ['save', 'declined', 'rejected']],
+    ),
+    sampleInput: {
+      notes: t(
+        'Meeting: Production meeting\nDate: 2027-01-14\nPresent: Aino Example, Mikko Example\nSummary: The new packing line was taken into use.\nTopics:\n- New packing line: It handled 1,200 parcels on the first day. Two short stops were caused by a loose sensor.\n- Evening shift: The team asked for one more person.\nDecisions:\n- The evening shift is decided next week.\nActions:\n- Ask for the order numbers; Mikko Example; 2027-01-20\n- Change the loose sensor; Aino Example\n',
+        'Kokous: Tuotantopalaveri\nPäivä: 14.1.2027\nLäsnä: Aino Esimerkki, Mikko Esimerkki\nYhteenveto: Uusi pakkauslinja otettiin käyttöön.\nAsiat:\n- Uusi pakkauslinja: Se käsitteli ensimmäisenä päivänä 1 200 pakettia. Kaksi lyhyttä pysähdystä johtui löysästä anturista.\n- Iltavuoro: Tiimi pyysi yhtä henkilöä lisää.\nPäätökset:\n- Iltavuorosta päätetään ensi viikolla.\nTehtävät:\n- Kysy tilausmäärät; Mikko Esimerkki; 20.1.2027\n- Vaihda löysä anturi; Aino Esimerkki\n',
+      ),
+    },
+    sampleFiles: [],
+  };
+};
+
 const security = (l: Locale): Template => {
   const t = (en: string, f: string) => (l === 'fi' ? f : en);
   const risk = (number: number, title: string, severity: string, status: string, category: string, remediation: string, dueOn: string | null) => ({ number, title, description: '', category, severity, status, owner: null, dueOn, remediation, actions: [] });
@@ -450,4 +587,4 @@ const criticalRisk = (l: Locale): Template => {
   };
 };
 
-export const TEMPLATES: ((l: Locale) => Template)[] = [invoice, inquiry, summaries, quotation, security, quality, criticalRisk];
+export const TEMPLATES: ((l: Locale) => Template)[] = [invoice, inquiry, summaries, quotation, quotationDraft, minutesDraft, security, quality, criticalRisk];

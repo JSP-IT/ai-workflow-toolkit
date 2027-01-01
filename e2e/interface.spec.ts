@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { startApp } from '../scripts/start-app.mjs';
 import { contrastOf } from './contrast.ts';
 
@@ -106,6 +107,45 @@ test('a person decides on the items of an approval one by one, and what was aske
   await expect(first.getByText('Turn on two-step sign-in', { exact: true })).toBeVisible();
   await expect(item('2. Try a restore').getByText('Done last week')).toBeVisible();
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/items-decided.png`, fullPage: true });
+});
+
+test('a draft for another application is corrected by a person until the file can be made', async ({ page }) => {
+  await signIn(page, 'oona');
+  const input = (await get(page, '/templates?language=en')).find((x: { key: string }) => x.key === 'quotation-draft').sampleInput;
+  const workflow = (await get(page, '/workflows')).find((x: { name: string }) => x.name === 'Quotation draft for Quotation Calculator');
+  const started = await page.request.post(`${app.url}/api/v1/workflows/${workflow.id}/runs`, { headers: HEADERS, data: { input } });
+  const { id } = await started.json();
+  const asked = async () => {
+    await expect.poll(async () => (await get(page, '/approvals')).items.some((a: { runId: string }) => a.runId === id)).toBe(true);
+    await page.goto(`${app.url}/approvals/${(await get(page, '/approvals')).items.find((a: { runId: string }) => a.runId === id).id}`);
+    await settled(page);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes[0]!.target.join(' ')}`), `${width} wide`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width} wide`).toBeLessThanOrEqual(0);
+    }
+  };
+  const rows = page.getByLabel('Rows (one on each line: description; quantity; unit)');
+  await asked();
+  await expect(rows).toHaveValue('Design and building of the website; 40; h\nTraining of the staff; 3; h\nLogo on the front page; 1; pcs\n');
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/draft-approval.png`, fullPage: true });
+  await rows.fill('Design and building of the website; about 40; h\nHosting for a year; 12; months');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page).toHaveURL(/approvals$/);
+
+  await asked();
+  await expect(page.getByText('Row 1, quantity: a number over 0 and at most 1000000, such as 40 or 1.5 (now: about 40)')).toBeVisible();
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/draft-correction.png`, fullPage: true });
+  expect((await get(page, `/runs/${id}`)).documents).toEqual([]);
+  await rows.fill('Design and building of the website; 40; h\nHosting for a year; 12; months');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect.poll(async () => (await get(page, `/runs/${id}`)).status).toBe('succeeded');
+
+  await page.goto(`${app.url}/runs/${id}`);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^quotation-draft-.*\.json$/ }).click()]);
+  const file = JSON.parse(await readFile(await download.path(), 'utf8'));
+  expect(file).toMatchObject({ format: 'business-suite/quotation-draft', id, customer: 'Green Valley Bakery', rows: [{ kind: 'hour', quantity: '40' }, { description: 'Hosting for a year', kind: 'unit', quantity: '12', unit: 'months' }] });
 });
 
 test('the text of every step can be read on the canvas, also of steps that were skipped or have not started', async ({ page }) => {
@@ -243,7 +283,7 @@ test('an auditor reads the log and the people, and changes nothing', async ({ pa
 test('an exported workflow can be imported, and a wrong file is explained', async ({ page }) => {
   await signIn(page);
   await page.goto(`${app.url}/workflows`);
-  await page.getByLabel('More actions for Quotation draft').click();
+  await page.getByLabel('More actions for Quotation draft', { exact: true }).click();
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
   const path = await file.path();
   await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
@@ -253,5 +293,5 @@ test('an exported workflow can be imported, and a wrong file is explained', asyn
   await page.locator('input[type=file]').setInputFiles(path);
   await expect(page.locator('.react-flow__node')).toHaveCount(8);
   await page.goto(`${app.url}/workflows`);
-  await expect(page.getByRole('link', { name: /Quotation draft/ })).toHaveCount(2);
+  await expect(page.getByRole('link', { name: /Quotation draft(?! for )/ })).toHaveCount(2);
 });

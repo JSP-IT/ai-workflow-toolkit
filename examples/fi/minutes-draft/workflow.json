@@ -1,0 +1,234 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Muistion luonnos Kokousmuistioon",
+  "description": "Lukee kokouksen muistiinpanot, jäsentää ne asiakohdiksi, päätöksiksi ja tehtäviksi, antaa ihmisen korjata ne ja tallentaa tiedoston, jonka Kokousmuistio osaa avata.",
+  "tags": [
+    "kokoukset",
+    "Business Suite"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Muistiinpanot saapuvat",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "notes",
+              "label": "Kokouksen muistiinpanot",
+              "type": "longtext",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "ai.extract",
+        "name": "Jäsennä muistiinpanot",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Otsikko",
+              "type": "text",
+              "required": true,
+              "description": "Kokous, kokouksen nimi"
+            },
+            {
+              "name": "date",
+              "label": "Päivä",
+              "type": "date",
+              "required": false,
+              "description": "Päivä, kokouksen päivä"
+            },
+            {
+              "name": "summary",
+              "label": "Yhteenveto",
+              "type": "text",
+              "required": false,
+              "description": "Yhteenveto, kokous yhdestä kolmeen virkkeellä"
+            },
+            {
+              "name": "participants",
+              "label": "Osallistujat",
+              "type": "list",
+              "required": false,
+              "description": "Läsnä, paikalla olleiden nimet"
+            },
+            {
+              "name": "topics",
+              "label": "Asiakohdat",
+              "type": "list",
+              "required": false,
+              "description": "Asiat, mistä puhuttiin"
+            },
+            {
+              "name": "decisions",
+              "label": "Päätökset",
+              "type": "list",
+              "required": false,
+              "description": "Päätökset, mitä päätettiin"
+            },
+            {
+              "name": "actions",
+              "label": "Tehtävät",
+              "type": "list",
+              "required": false,
+              "description": "Tehtävät, mitä joku lupasi tehdä"
+            }
+          ],
+          "maxTokens": 4096,
+          "text": "{{ input.notes }}",
+          "hints": "Kirjoita jokainen asiakohta muodossa: otsikko: muistiinpanot. Kirjoita jokainen tehtävä muodossa: mitä tehdään; kuka; päivä muodossa VVVV-KK-PP. Esimerkiksi: Tilaa anturit; Aino Esimerkki; 2027-02-01. Jätä tyhjäksi henkilö tai päivä, jota aineisto ei kerro: Tilaa anturit; ; . Kirjoita suomeksi."
+        },
+        "settings": {
+          "maxAttempts": 2,
+          "backoffSeconds": 10,
+          "timeoutSeconds": 900,
+          "onError": "continue"
+        }
+      },
+      {
+        "id": "review",
+        "type": "human.approval",
+        "name": "Tarkista muistio",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "data": {
+            "title": "{{ steps.read.data.title }}",
+            "date": "{{ steps.read.data.date }}",
+            "participants": "{{ join(steps.read.data.participants ?? [], \"\\n\") + \"\\n\" }}",
+            "summary": "{{ steps.read.data.summary }}\n",
+            "topics": "{{ join(steps.read.data.topics ?? [], \"\\n\") + \"\\n\" }}",
+            "decisions": "{{ join(steps.read.data.decisions ?? [], \"\\n\") + \"\\n\" }}",
+            "actions": "{{ join(steps.read.data.actions ?? [], \"\\n\") + \"\\n\" }}",
+            "notes": "{{ input.notes }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Muistio: {{ coalesce(steps.read.data.title, \"täytä kentät\") }}",
+          "instructions": "Tekoäly on jäsentänyt muistiinpanot. Vertaa muistiota niihin ja korjaa se, ennen kaikkea nimet, päivät ja päätökset. Lisää puuttuvat ja poista se, mitä ei sanottu. Muistiinpanot ovat viimeisessä kentässä.",
+          "labels": {
+            "summary": "Yhteenveto",
+            "participants": "Osallistujat (yksi rivillä)",
+            "topics": "Asiakohdat (yksi rivillä: otsikko: muistiinpanot)",
+            "decisions": "Päätökset (yksi rivillä)",
+            "actions": "Tehtävät (yksi rivillä: mitä tehdään; kuka; mihin päivään mennessä)",
+            "notes": "Muistiinpanot, vain vertailua varten"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "draft.save",
+        "name": "Tallenna tiedosto",
+        "position": {
+          "x": 780,
+          "y": 62
+        },
+        "config": {
+          "format": "meeting-minutes-draft",
+          "data": {
+            "title": "{{ steps.review.data.title }}",
+            "date": "{{ steps.review.data.date }}",
+            "summary": "{{ steps.review.data.summary }}",
+            "participants": "{{ steps.review.data.participants }}",
+            "topics": "{{ steps.review.data.topics }}",
+            "decisions": "{{ steps.review.data.decisions }}",
+            "actions": "{{ steps.review.data.actions }}"
+          },
+          "language": "fi",
+          "role": "operator",
+          "fileName": "kokousmuistion-luonnos-{{ today() }}"
+        }
+      },
+      {
+        "id": "declined",
+        "type": "notify",
+        "name": "Ilmoita hylkäyksestä",
+        "position": {
+          "x": 1040,
+          "y": 218
+        },
+        "config": {
+          "role": "operator",
+          "title": "Kokouksen muistiota ei hyväksytty",
+          "message": "{{ coalesce(steps.save.comment, steps.review.comment) }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Tulos",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "file": "{{ steps.save.document }}"
+          },
+          "labels": {
+            "file": "Tiedosto Kokousmuistioon"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-review",
+        "source": "read",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-save",
+        "source": "review",
+        "output": "approved",
+        "target": "save"
+      },
+      {
+        "id": "review:rejected-declined",
+        "source": "review",
+        "output": "rejected",
+        "target": "declined"
+      },
+      {
+        "id": "save:saved-result",
+        "source": "save",
+        "output": "saved",
+        "target": "result"
+      },
+      {
+        "id": "save:rejected-declined",
+        "source": "save",
+        "output": "rejected",
+        "target": "declined"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

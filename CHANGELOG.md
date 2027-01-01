@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
 ### Added
 
 - *Human approval* can ask for a decision about each item of a list. Every item is approved or rejected by itself, with a comment
@@ -19,6 +21,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   the verdict by the acceptance criteria of the studio and the criteria that were not met. The template *Weekly check of search
   quality* uses them, and a person decides on each thing that got worse.
 - The tab of the settings is in the address, for example `/settings?tab=keys`.
+
+### Changed
+
+- In an approval a text that does not fit on one line has a field of several lines, so that all of it is seen.
 
 ## [0.2.0] - 2026-12-27
 

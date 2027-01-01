@@ -95,6 +95,10 @@ describe('the names that the application gives', () => {
     expect(choiceOf('human.approval', 'output', 'decision', 'rejected')).toEqual({ en: 'Rejected', fi: 'Hylätty' });
     expect(choiceOf('ai.translate', 'input', 'language', 'fi')).toEqual({ en: 'Finnish', fi: 'Suomi' });
     expect(choiceOf('human.approval', 'output', 'data.decision', 'rejected')).toBeNull();
+    expect(choiceOf('human.approval', 'input', 'items.severity', 'high')).toEqual({ en: 'High', fi: 'Korkea' });
+    expect(choiceOf('human.approval', 'output', 'approvedItems.severity', 'info')).toEqual({ en: 'For information', fi: 'Tiedoksi' });
+    expect(choiceOf('human.approval', 'input', 'items.severity', 'label')).toBeNull();
+    expect(choiceOf('human.approval', 'input', 'items.urgency', 'high')).toBeNull();
     expect(choiceOf('findings.send', 'input', 'findings.0.severity', 'high')).toEqual({ en: 'High', fi: 'Korkea' });
   });
 });

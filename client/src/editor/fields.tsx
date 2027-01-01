@@ -1,6 +1,6 @@
 import {
-  AI_KINDS, DEFAULT_CONNECTION, FUNCTIONS, INPUT_TYPES, LIST_FUNCTIONS, MAX_LABEL, ancestorsOf, casesOf, inputsOf, labelAt, labelsOf, nameOf, nodeType,
-  type Case, type ConfigField, type Definition, type InputField, type InputType, type Labels, type WorkflowNode,
+  AI_KINDS, DEFAULT_CONNECTION, FUNCTIONS, INPUT_TYPES, LIST_FUNCTIONS, MAX_LABEL, ancestorsOf, casesOf, inputsOf, itemFieldsOf, labelAt, labelsOf, nameOf, nodeType,
+  type Case, type ConfigField, type Definition, type InputField, type InputType, type ItemField, type Labels, type WorkflowNode,
 } from '@awt/shared';
 import { Braces, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -92,7 +92,8 @@ export function suggestions(definition: Definition, node: WorkflowNode, text: (x
 export function resultsOf(n: WorkflowNode, text: (x: { en: string; fi: string }) => string, labels: Labels): Suggestion[] {
   const root = `steps.${n.id}`;
   if (n.settings?.forEach) return (['items', 'count'] as const).map((k) => ({ path: `${root}.${k}`, label: text(nameOf(n.type, 'output', k, true)!) }));
-  const known = (nodeType(n.type)?.results ?? []).map((r) => ({ path: `${root}.${r.key}`, label: text(r.label) }));
+  const byItem = new Set(n.type === 'human.approval' && !n.config.items ? ['approvedItems', 'rejectedItems', 'itemDecisions'] : []);
+  const known = (nodeType(n.type)?.results ?? []).filter((r) => !byItem.has(r.key)).map((r) => ({ path: `${root}.${r.key}`, label: text(r.label) }));
   const more: Suggestion[] = [];
   const named = (v: unknown, at: string) => {
     const names = Array.isArray(v) ? v.map((x) => String((x as { name?: unknown }).name ?? '')) : v && typeof v === 'object' ? Object.keys(v) : [];
@@ -347,6 +348,19 @@ export function ConfigInput({ field, node, definition, value, onChange, choices,
             <select aria-label={`${t('editor.type')} ${i + 1}`} value={f.type} onChange={(e) => set({ ...f, type: e.target.value })}>{(['text', 'number', 'date', 'boolean', 'list'] as const).map((x) => <option key={x} value={x}>{t(`input.${x}`)}</option>)}</select>
             <input aria-label={`${t('common.description')} ${i + 1}`} placeholder={t('editor.fieldHint')} value={f.description ?? ''} onChange={(e) => set({ ...f, description: e.target.value })} />
             <Check label={t('editor.required')} checked={f.required !== false} onChange={(required) => set({ ...f, required })} />
+          </>
+        )} />
+      );
+    case 'itemFields':
+      return (
+        <Rows<ItemField> label={label} hint={hint} items={itemFieldsOf(value)} onChange={onChange} make={() => ({ name: '' })} row={(f, set, i) => (
+          <>
+            <input aria-label={`${t('common.name')} ${i + 1}`} placeholder={t('common.name')} className="mono" value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} />
+            <input aria-label={`${t('editor.label')} ${i + 1}`} placeholder={t('editor.label')} maxLength={MAX_LABEL} value={f.label ?? ''} onChange={(e) => {
+              const { label: _old, ...rest } = f;
+              set(e.target.value ? { ...rest, label: e.target.value } : rest);
+            }} />
+            <Check label={t('editor.mayCorrect')} checked={f.editable === true} onChange={(editable) => set({ ...f, editable })} />
           </>
         )} />
       );

@@ -1,7 +1,8 @@
 import { asText, atLeast, can, evaluate, nodeType, render, renderDeep, type Definition, type Level, type Role } from '@awt/shared';
+import { isDeepStrictEqual } from 'node:util';
 import type { Config } from '../config.ts';
 import { json, many, one, type Db, type Queryable } from '../db/database.ts';
-import { conflict, HttpError, ItemsError, notFound, StepError } from '../errors.ts';
+import { badRequest, conflict, HttpError, ItemsError, notFound, StepError } from '../errors.ts';
 import { refusingOutbound, type Outbound } from '../outbound.ts';
 import type { SecretBox } from '../secrets.ts';
 import { aiAccess, type AiAccess } from '../services/connections.ts';
@@ -10,7 +11,7 @@ import { EXECUTORS } from './executors/index.ts';
 import { resolvePins } from './pins.ts';
 import { planNext } from './plan.ts';
 import { ASKS_ONCE, together } from './together.ts';
-import type { Decision, Pins, RunRow, StepContext, StepResult, StepRow, StepState } from './types.ts';
+import type { Decision, Item, ItemDecision, Pins, RunRow, StepContext, StepResult, StepRow, StepState } from './types.ts';
 
 export interface EngineDeps {
   db: Db;
@@ -455,9 +456,12 @@ export class Engine {
       await tx.query("UPDATE steps SET status = 'waiting', state = $2 WHERE id = $1", [step.id, json(r.own ? { own: r.own } : {})]);
       const row = await one<{ id: string }>(
         tx,
-        `INSERT INTO approvals (org_id, run_id, step_id, kind, title, instructions, data, editable, role, due_at, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-        [run.org_id, run.id, step.id, a.kind, a.title.slice(0, 300), (a.instructions ?? '').slice(0, 5000), json(a.data), a.editable ?? false, a.role ?? 'operator', due, now],
+        `INSERT INTO approvals (org_id, run_id, step_id, kind, title, instructions, data, editable, role, due_at, created_at, items, item_title, item_fields)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+        [
+          run.org_id, run.id, step.id, a.kind, a.title.slice(0, 300), (a.instructions ?? '').slice(0, 5000), json(a.data), a.editable ?? false, a.role ?? 'operator', due, now,
+          a.items ? json(a.items.list) : null, a.items?.title ?? null, a.items ? json(a.items.fields) : null,
+        ],
       );
       if (due) await tx.query("INSERT INTO jobs (kind, org_id, run_id, step_id, run_at) VALUES ('approval_timeout', $1, $2, $3, $4) ON CONFLICT (step_id, kind) DO UPDATE SET run_at = EXCLUDED.run_at", [run.org_id, run.id, step.id, due]);
       await tx.query(
@@ -510,19 +514,20 @@ export class Engine {
 
   private async resolveApproval(tx: Queryable, run: RunRow, approval: { id: string; step_id: string }, d: Decision, status: 'approved' | 'rejected' | 'expired', userId: string | null): Promise<void> {
     const now = this.deps.now();
-    await tx.query('UPDATE approvals SET status = $2, comment = $3, decided_by = $4, decided_by_name = $5, decided_at = $6 WHERE id = $1', [approval.id, status, d.comment, userId, d.decidedBy, now]);
+    await tx.query('UPDATE approvals SET status = $2, comment = $3, decided_by = $4, decided_by_name = $5, decided_at = $6, item_decisions = $7 WHERE id = $1', [approval.id, status, d.comment, userId, d.decidedBy, now, d.items ? json(d.items) : null]);
     await tx.query('UPDATE steps SET state = state || $2::jsonb WHERE id = $1', [approval.step_id, json({ decision: d })]);
     await tx.query("DELETE FROM jobs WHERE step_id = $1 AND kind = 'approval_timeout'", [approval.step_id]);
-    await this.event(tx, run, `approval_${status}`, approval.step_id, { approvalId: approval.id, by: d.decidedBy, ...(d.comment ? { comment: d.comment } : {}), ...(d.data ? { corrected: true } : {}) });
+    const approvedItems = d.items?.filter((i) => i.decision === 'approved').length;
+    await this.event(tx, run, `approval_${status}`, approval.step_id, { approvalId: approval.id, by: d.decidedBy, ...(d.comment ? { comment: d.comment } : {}), ...(d.data || d.items?.some((i) => Object.keys(i.changes).length > 0) ? { corrected: true } : {}), ...(d.items ? { items: d.items.length, approvedItems } : {}) });
     await this.enqueue(tx, run, approval.step_id, now);
     await this.advance(tx, run);
   }
 
-  async decide(orgId: string, approvalId: string, who: { userId: string | null; name: string; role: Role }, d: { decision: 'approved' | 'rejected'; comment: string; data?: Record<string, unknown> }): Promise<void> {
+  async decide(orgId: string, approvalId: string, who: { userId: string | null; name: string; role: Role }, d: { decision: 'approved' | 'rejected'; comment: string; data?: Record<string, unknown>; items?: SentDecision[] }): Promise<void> {
     await transaction(this.deps.db, async (tx) => {
       const found = await one<{ run_id: string }>(tx, 'SELECT run_id FROM approvals WHERE org_id = $1 AND id = $2', [orgId, approvalId]);
       const run = found && (await this.lockRun(tx, found.run_id));
-      const a = await one<{ id: string; step_id: string; status: string; role: Level; editable: boolean; data: Record<string, unknown> }>(tx, 'SELECT * FROM approvals WHERE id = $1', [approvalId]);
+      const a = await one<{ id: string; step_id: string; status: string; role: Level; editable: boolean; data: Record<string, unknown>; items: Item[] | null; item_fields: { name: string; editable: boolean }[] | null }>(tx, 'SELECT * FROM approvals WHERE id = $1', [approvalId]);
       if (!run || !a) throw notFound();
       if (!can(who.role, 'approve') || !atLeast(who.role, a.role)) throw new HttpError(403, 'forbidden', 'This approval needs another role');
       if (a.status !== 'pending') throw conflict('already_decided', 'The approval has already been decided', { status: a.status });
@@ -532,7 +537,9 @@ export class Engine {
         if (!a.editable || unknown.length > 0) throw new HttpError(400, 'not_editable', 'These values cannot be corrected', { fields: unknown });
         data = { ...a.data, ...d.data };
       }
-      await this.resolveApproval(tx, run, a, { decision: d.decision, comment: d.comment, decidedBy: who.name, ...(data ? { data } : {}) }, d.decision, who.userId);
+      const items = a.items ? itemDecisions(a.items, a.item_fields ?? [], d) : undefined;
+      if (!a.items && d.items) throw badRequest('items_unknown', 'This approval has no items to decide one by one');
+      await this.resolveApproval(tx, run, a, { decision: d.decision, comment: d.comment, decidedBy: who.name, ...(data ? { data } : {}), ...(items ? { items } : {}) }, d.decision, who.userId);
     });
     this.onWork();
   }
@@ -585,6 +592,43 @@ export class Engine {
     return (await this.start({ orgId, workflowId: run.workflow_id, versionId: run.version_id, input: run.input, dryRun: run.dry_run, source: 'retry', sourceDetail: { runId }, startedBy, retryOf: run })).id;
   }
 }
+
+/** What a person sends about one item. */
+export interface SentDecision {
+  index: number;
+  decision: 'approved' | 'rejected';
+  comment?: string | undefined;
+  data?: Record<string, unknown> | undefined;
+}
+
+/**
+ * The decisions in the order of the items. Every item needs one, except when everything is rejected at once. Only the
+ * fields that the step allows can change, and only to a value of the same kind, so a code or a severity stays as it came.
+ */
+function itemDecisions(items: Item[], fields: { name: string; editable: boolean }[], d: { decision: 'approved' | 'rejected'; items?: SentDecision[] }): ItemDecision[] {
+  if (!d.items && d.decision === 'rejected') return items.map(() => ({ decision: 'rejected', comment: '', changes: {} }));
+  const sent = new Map((d.items ?? []).map((i) => [i.index, i]));
+  const open = items.flatMap((_, i) => (sent.has(i) ? [] : [i]));
+  if (open.length > 0 || sent.size !== items.length || d.items?.length !== sent.size) throw badRequest('items_undecided', 'Every item needs one decision', { items: open });
+  const allowed = new Set(fields.filter((f) => f.editable).map((f) => f.name));
+  const decisions = items.map((item, index): ItemDecision => {
+    const s = sent.get(index)!;
+    const changes: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(s.data ?? {})) {
+      const before = Object.hasOwn(item, k) ? item[k] : null;
+      if (isDeepStrictEqual(before, v)) continue;
+      if (!allowed.has(k)) throw badRequest('not_editable', 'These values cannot be corrected', { item: index, fields: [k] });
+      if (before !== null && v !== null && kindOf(before) !== kindOf(v)) throw badRequest('wrong_kind', 'The corrected value is of another kind', { item: index, fields: [k] });
+      changes[k] = v;
+    }
+    // What was corrected in an item that is rejected does not go anywhere.
+    return { decision: s.decision, comment: s.comment ?? '', changes: s.decision === 'approved' ? changes : {} };
+  });
+  const any = decisions.some((x) => x.decision === 'approved');
+  if (items.length > 0 && any !== (d.decision === 'approved')) throw badRequest('items_mismatch', 'The approval is approved when at least one item is, and otherwise rejected');
+  return decisions;
+}
+const kindOf = (v: unknown) => (Array.isArray(v) ? 'list' : typeof v);
 
 const isExpressionError = (err: unknown): err is Error => err instanceof Error && err.name === 'ExpressionError';
 const asStepError = (err: unknown): StepError => (err instanceof StepError ? err : isExpressionError(err) ? new StepError('expression', err.message) : outboundStepError(err));

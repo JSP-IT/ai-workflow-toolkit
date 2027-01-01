@@ -84,6 +84,7 @@ function Timeline({ run, select }: { run: Run; select: (nodeId: string) => void 
             <time dateTime={e.at}>{time(e.at)}</time>
             <span>
               {step && <button type="button" className="link" onClick={() => select(step.nodeId)}>{step.name}</button>}{step && ': '}{words(e)}
+              {typeof e.data.items === 'number' && e.type.startsWith('approval_') && <span className="muted"> ({t('event.approval_items', { approvedItems: Number(e.data.approvedItems), items: e.data.items })})</span>}
               {code && <span className="muted"> ({errorText(code)})</span>}
               {typeof e.data.comment === 'string' && e.data.comment && <span className="muted"> “{e.data.comment}”</span>}
             </span>

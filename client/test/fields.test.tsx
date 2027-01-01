@@ -46,6 +46,15 @@ describe('labels in the editor', () => {
     expect(config().labels).toBeUndefined();
   });
 
+  it('are given to the fields of the items of an approval, with what may be corrected', async () => {
+    const config = edit(flow(node('start', 'start', { inputs: [] }), node('ok', 'human.approval', { title: 'x', items: 'input.list' })), 'ok');
+    await userEvent.click(screen.getByRole('button', { name: 'Fields of an item: Add a row' }));
+    await userEvent.type(screen.getByLabelText('Name 1'), 'plan');
+    await userEvent.type(screen.getByLabelText('Label 1'), 'Plan');
+    await userEvent.click(screen.getByLabelText('May be corrected'));
+    expect(config().itemFields).toEqual([{ name: 'plan', label: 'Plan', editable: true }]);
+  });
+
   it('of an input stay empty until they are given, also when the name changes', async () => {
     const config = edit(flow(node('start', 'start', { inputs: [{ name: 'a', label: '', type: 'text', required: true }] })), 'start');
     await userEvent.type(screen.getByLabelText('Name 1'), 'bc');

@@ -169,6 +169,51 @@ describe('approvals', () => {
     expect(screen.getByText('method')).toBeInTheDocument();
   });
 
+  const proposals = {
+    ...approval, title: 'Proposals', data: {}, editable: false, itemTitle: 'title', itemCount: 2, itemFields: [{ name: 'title', editable: true }, { name: 'plan', editable: true }], labels: { 'items.severity': 'Severity', 'items.title': 'Heading' },
+    items: [{ code: 'R-7', severity: 'critical', title: 'Patch the gateway', plan: 'Install 4.2.' }, { code: 'R-8', severity: 'high', title: 'Turn on MFA', plan: 'Soon.' }].map((data, index) => ({ index, data, decision: null, comment: '', changes: {} })),
+  };
+  const item = (name: string) => within(screen.getByRole('listitem', { name }));
+
+  it('takes a decision about each item, and sends only what was corrected', async () => {
+    const calls = open(proposals);
+    const save = await screen.findByRole('button', { name: 'Save the decisions' });
+    expect(save).toBeDisabled();
+    const [first, second] = [item('1. Patch the gateway'), item('2. Turn on MFA')];
+    // The code and the severity are told, and cannot be written.
+    expect(first.getByText('R-7')).toBeInTheDocument();
+    expect(first.getByText('Severity')).toBeInTheDocument();
+    expect(first.queryByLabelText('code')).toBeNull();
+    await userEvent.type(first.getByLabelText('Heading'), ' now');
+    expect(first.getByText(/Before the correction/)).toHaveTextContent('Patch the gateway');
+    await userEvent.click(first.getByRole('button', { name: 'Approve' }));
+    expect(screen.getByText('Decided 1 of 2. To be approved: 1.')).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    await userEvent.type(second.getByLabelText('plan'), ' Maybe.');
+    await userEvent.type(second.getByLabelText('Comment on item 2'), 'Not ours');
+    await userEvent.click(screen.getByRole('button', { name: 'Reject the rest' }));
+    await userEvent.click(save);
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      decision: 'approved', comment: '',
+      items: [{ index: 0, decision: 'approved', comment: '', data: { title: 'Patch the gateway now' } }, { index: 1, decision: 'rejected', comment: 'Not ours' }],
+    }));
+  });
+
+  it('rejects the whole when every item is rejected, and shows earlier decisions in Finnish', async () => {
+    const calls = open(proposals);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject the rest' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save the decisions' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ decision: 'rejected', items: [{ decision: 'rejected' }, { decision: 'rejected' }] }));
+    cleanup();
+    const [one, two] = proposals.items;
+    open({ ...proposals, status: 'approved', mayDecide: false, decidedBy: 'Aino', decidedAt: '2026-12-02T10:00:00Z', items: [{ ...one, decision: 'approved', changes: { title: 'Patch it' } }, { ...two, decision: 'rejected', comment: 'Ei nyt' }] }, {}, 'fi');
+    const first = within(await screen.findByRole('listitem', { name: '1. Patch it' }));
+    expect(first.getByText('Ennen korjausta')).toBeInTheDocument();
+    expect(first.getByText('Patch the gateway')).toBeInTheDocument();
+    expect(item('2. Turn on MFA').getByText('Ei nyt')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tallenna päätökset' })).toBeNull();
+  });
+
   it('does not send broken structured values, and sends no data with a rejection', async () => {
     const calls = open(approval);
     const rows = await screen.findByLabelText('rows');

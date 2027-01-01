@@ -373,11 +373,14 @@ Stops until a person approves or rejects. The wait survives restarts.
 | `data` | What to show | values | – |
 | `labels` | Labels of the fields | labels | – |
 | `editable` | The approver may correct the values | boolean | default `false` |
+| `items` | Items to decide one by one | expression | – |
+| `itemTitle` | The field that is the heading of an item | text | – |
+| `itemFields` | Fields of an item | itemFields | – |
 | `role` | Who may decide | select | one of `operator`, `editor`, `admin`; default `operator` |
 | `dueHours` | Time to decide (hours, empty: no limit) | number | 0–8760 |
 | `onTimeout` | When the time runs out | select | one of `reject`, `fail`; default `reject` |
 
-Gives: `data` (The values, with corrections), `decision` (approved or rejected), `comment` (Comment), `decidedBy` (Who decided).
+Gives: `data` (The values, with corrections), `decision` (approved or rejected), `comment` (Comment), `decidedBy` (Who decided), `approvedItems` (Approved items, with corrections), `rejectedItems` (Rejected items), `itemDecisions` (The decision about each item).
 
 Ways out: `approved` (Approved), `rejected` (Rejected).
 

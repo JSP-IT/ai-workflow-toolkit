@@ -6285,6 +6285,12 @@
                           },
                           "mayDecide": {
                             "type": "boolean"
+                          },
+                          "itemCount": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -6304,7 +6310,8 @@
                           "decidedAt",
                           "dueAt",
                           "createdAt",
-                          "mayDecide"
+                          "mayDecide",
+                          "itemCount"
                         ],
                         "additionalProperties": false
                       }
@@ -6340,7 +6347,7 @@
           "Approvals"
         ],
         "summary": "One approval",
-        "description": "\"labels\" has what people see instead of the names in \"data\". Send the names, not the labels, when you decide. For every member.",
+        "description": "\"labels\" has what people see instead of the names in \"data\" and, after \"items.\", in the items. Send the names, not the labels, when you decide. \"items\" is null when the approval is one decision. For every member.",
         "parameters": [
           {
             "name": "id",
@@ -6455,6 +6462,12 @@
                     "mayDecide": {
                       "type": "boolean"
                     },
+                    "itemCount": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
                     "labels": {
                       "type": "object",
                       "propertyNames": {
@@ -6464,6 +6477,95 @@
                         "type": "string"
                       },
                       "description": "What people see instead of the names of the fields. The key is the path of a field, for example \"data.dueDate\", without places in lists. A field without a label is not here."
+                    },
+                    "itemTitle": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "itemFields": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "editable": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "editable"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "index": {
+                                "type": "number"
+                              },
+                              "data": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              "decision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "approved",
+                                      "rejected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "comment": {
+                                "type": "string"
+                              },
+                              "changes": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "index",
+                              "data",
+                              "decision",
+                              "comment",
+                              "changes"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -6484,7 +6586,11 @@
                     "dueAt",
                     "createdAt",
                     "mayDecide",
-                    "labels"
+                    "itemCount",
+                    "labels",
+                    "itemTitle",
+                    "itemFields",
+                    "items"
                   ],
                   "additionalProperties": false
                 }
@@ -6512,7 +6618,7 @@
           "Approvals"
         ],
         "summary": "Approve or reject",
-        "description": "Only people can decide, never an API key. \"data\" corrects values when the approval allows it. For operators, editors and administrators; an approval may ask for a higher role. Not for API keys.",
+        "description": "Only people can decide, never an API key. \"data\" corrects values when the approval allows it. When the approval has items, \"items\" has one decision for each of them, and \"decision\" is approved when at least one item is. To reject everything, leave \"items\" out. For operators, editors and administrators; an approval may ask for a higher role. Not for API keys.",
         "parameters": [
           {
             "name": "id",
@@ -6551,6 +6657,43 @@
                       "type": "string"
                     },
                     "additionalProperties": {}
+                  },
+                  "items": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "decision": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "rejected"
+                          ]
+                        },
+                        "comment": {
+                          "default": "",
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "data": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "decision"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [

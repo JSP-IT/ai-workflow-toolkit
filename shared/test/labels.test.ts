@@ -84,6 +84,10 @@ describe('the names that the application gives', () => {
     for (const n of NODE_TYPES) for (const r of n.results) expect(nameOf(n.type, 'output', r.key), `${n.type} ${r.key}`).toMatchObject({ en: expect.any(String), fi: expect.any(String) });
     expect(nameOf('ai.extract', 'output', 'data.text')).toBeNull();
     expect(nameOf('human.approval', 'input', 'title')).toBeNull();
+    expect(nameOf('human.approval', 'input', 'items')).toEqual({ en: 'Items', fi: 'Kohteet' });
+    expect(nameOf('human.approval', 'output', 'approvedItems.title')).toBeNull();
+    expect(nameOf('human.approval', 'output', 'itemDecisions.before')).toEqual({ en: 'Before the correction', fi: 'Ennen korjausta' });
+    expect(choiceOf('human.approval', 'output', 'itemDecisions.decision', 'approved')).toEqual({ en: 'Approved', fi: 'Hyväksytty' });
     expect(nameOf('data.security_report', 'output', 'open.severity')).toEqual({ en: 'Severity', fi: 'Vakavuus' });
     expect(nameOf('ai.summarize', 'output', 'items.text', true)).toMatchObject({ fi: 'Tiivistelmä' });
     expect(nameOf('data.csv', 'output', 'rows.name')).toBeNull();

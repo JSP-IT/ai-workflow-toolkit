@@ -47,6 +47,7 @@ in an approval and in the inputs, results and variables of a run. Without a labe
 | Inputs of the workflow | `label` of the input in `config.inputs` |
 | Fields that *Extract information* reads | `label` of the field in `config.fields` |
 | Values of *Transform data*, *Human approval* and *Result* | `config.labels`: an object from the name to the label |
+| Items of *Human approval* | `label` of the field in `config.itemFields` |
 | Variables | `label` of the variable |
 
 ```json
@@ -66,6 +67,35 @@ own. A label in `config.labels` always comes first.
 - Labels belong to the version of the workflow. A new label does not change runs and approvals that have already started.
 - Labels are optional. A file without them works as before, and the `version` of the format is still 1.
 - The API gives them as `labels` next to the data of a run and of an approval. The key is a path, for example `data.dueDate`.
+
+## Deciding on items one by one
+
+*Human approval* asks for one decision about everything. With `items` it asks for one about each object of a list, such as the
+proposals of an assessment. The approver approves or rejects each one, can comment on it, and can correct the fields that
+the step allows.
+
+```json
+{ "id": "approve", "type": "human.approval", "config": { "title": "Proposed actions",
+    "items": "steps.proposals.items", "itemTitle": "title",
+    "itemFields": [{ "name": "title", "label": "Action", "editable": true }, { "name": "plan", "editable": true },
+      { "name": "severity", "label": "Severity" }] } }
+```
+
+- `itemTitle` names the field that is the heading of an item. Without it the field is `title`.
+- `itemFields` gives the order, the labels and, with `editable`, what can be corrected. Other fields are shown after these, and
+  the server refuses a change of them: a code, a severity or a source that the workflow gave is the one that goes on. A
+  corrected value must be of the same kind as the one before it.
+- At most 200 items. Every item must be an object, and `data` cannot have a field called `items`.
+
+| Result | |
+| --- | --- |
+| `decision` | `approved` when at least one item is approved, otherwise `rejected`. The way out of the step follows it |
+| `approvedItems` | The approved items with their corrections, in the form in which they came |
+| `rejectedItems` | The rejected items as they came |
+| `itemDecisions` | For each item `{ index, decision, comment, before }`, where `before` has the earlier values of the corrected fields |
+
+When the time runs out, every item is rejected. A dry run approves every item. The approval keeps the list as it came beside the
+decisions, so it can be read later who approved what and what was corrected.
 
 ## Settings of every step
 

@@ -151,6 +151,15 @@ export interface Run extends RunSummary {
   documents: DocumentRef[];
   toolCalls: ToolCall[];
 }
+export interface ApprovalItem {
+  index: number;
+  /** As the workflow gave it. */
+  data: Record<string, unknown>;
+  decision: 'approved' | 'rejected' | null;
+  comment: string;
+  /** The corrected fields with their new values. */
+  changes: Record<string, unknown>;
+}
 export interface Approval {
   id: string;
   runId: string;
@@ -169,8 +178,13 @@ export interface Approval {
   dueAt: string | null;
   createdAt: string;
   mayDecide: boolean;
-  /** Only when one approval is asked for by its id. */
+  /** How many items are decided one by one. Null: one decision about everything. */
+  itemCount: number | null;
+  /** The rest only when one approval is asked for by its id. */
   labels?: Labels;
+  items?: ApprovalItem[] | null;
+  itemTitle?: string | null;
+  itemFields?: { name: string; editable: boolean }[] | null;
 }
 export interface StoredDocument extends DocumentRef {
   origin: 'upload' | 'generated';

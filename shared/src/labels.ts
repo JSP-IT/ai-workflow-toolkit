@@ -1,6 +1,6 @@
 import type { Definition, WorkflowNode } from './definition.ts';
 import { ExpressionError, parseTemplate, valuePaths } from './expression.ts';
-import { inputsOf } from './validate.ts';
+import { inputsOf, itemFieldsOf } from './validate.ts';
 
 /**
  * What people see instead of the names of fields. The key is the path to the field inside a value, for example
@@ -103,7 +103,13 @@ export function labelsOf(definition: Definition, children: Record<string, Workfl
       }
       case 'human.approval': {
         const data = values(n, c.data, c.labels);
-        return { input: data, output: below('data', data) };
+        if (!c.items) return { input: data, output: below('data', data) };
+        const items = passed(n, asLabel(c.items)).inside;
+        for (const f of itemFieldsOf(c.itemFields)) if (asLabel(f.label)) items[f.name] = asLabel(f.label);
+        return {
+          input: { ...data, ...below('items', items) },
+          output: { ...below('data', data), ...below('approvedItems', items), ...below('rejectedItems', items), ...below('itemDecisions.before', items) },
+        };
       }
       case 'data.transform':
       case 'flow.output':

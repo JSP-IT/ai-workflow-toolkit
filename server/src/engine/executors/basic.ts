@@ -1,9 +1,9 @@
-import { asText, casesOf, evaluate, truthy } from '@awt/shared';
+import { asText, casesOf, evaluate, itemFieldsOf, truthy } from '@awt/shared';
 import { parse } from 'csv-parse/sync';
 import { StepError } from '../../errors.ts';
 import { readSecurityReport } from '../../integrations/security-report.ts';
 import { documentIds, documentText, markdownToHtml, markdownToPdf, safeFileName, storeDocument, toCsv } from '../../services/documents.ts';
-import type { ApprovalRequest, Executor, StepContext } from '../types.ts';
+import type { ApprovalRequest, Executor, Item, ItemDecision, StepContext, StepResult } from '../types.ts';
 
 const expression = (c: StepContext, source: unknown): unknown => evaluate(asText(source), c.scope, c.now());
 
@@ -64,7 +64,7 @@ const approvalOf = (c: StepContext, kind: ApprovalRequest['kind'], data: Record<
 function decided(c: StepContext, shown: Record<string, unknown>) {
   const d = c.state.decision ?? { decision: 'approved' as const, comment: '', decidedBy: '' };
   if (d.decision === 'expired' && c.node.config.onTimeout === 'fail') throw new StepError('approval_expired', 'Nobody decided within the time limit');
-  const decision = d.decision === 'approved' ? 'approved' : 'rejected';
+  const decision: 'approved' | 'rejected' = d.decision === 'approved' ? 'approved' : 'rejected';
   return {
     decision,
     data: d.data ?? shown,
@@ -76,6 +76,7 @@ function decided(c: StepContext, shown: Record<string, unknown>) {
 }
 
 const approval: Executor = async (c) => {
+  if (asText(c.node.config.items).trim()) return approveItems(c);
   // What the person saw is what goes on, even if a variable has changed while they were thinking.
   const data = (c.state.own ?? c.value('data') ?? {}) as Record<string, unknown>;
   c.showInput(data);
@@ -83,6 +84,44 @@ const approval: Executor = async (c) => {
   const result = decided(c, data);
   return { done: true, output: result, outputs: [result.decision] };
 };
+
+const MAX_DECISIONS = 200;
+const isItem = (v: unknown): v is Item => !!v && typeof v === 'object' && !Array.isArray(v);
+
+function itemsOf(value: unknown): Item[] {
+  const list = value === null ? [] : Array.isArray(value) ? value : [value];
+  if (!list.every(isItem)) throw new StepError('items_type', 'The items to decide must be a list of objects');
+  if (list.length > MAX_DECISIONS) throw new StepError('too_many', `At most ${MAX_DECISIONS} items can be decided in one approval`);
+  return list;
+}
+
+/** A decision about each item. Codes, severities and sources come from the list of the step: a person can change only the fields that the step allows. */
+async function approveItems(c: StepContext): Promise<StepResult> {
+  const { data, items } = (c.state.own ?? { data: c.value('data') ?? {}, items: itemsOf(expression(c, c.node.config.items)) }) as { data: Record<string, unknown>; items: Item[] };
+  c.showInput({ ...data, items });
+  if (!c.state.decision && !c.run.dry_run) {
+    const fields = itemFieldsOf(c.node.config.itemFields).map((f) => ({ name: f.name, editable: f.editable === true }));
+    return {
+      wait: 'approval',
+      approval: { ...approvalOf(c, 'approval', data, c.node.config.editable === true), items: { list: items, title: asText(c.node.config.itemTitle) || 'title', fields } },
+      own: { data, items },
+    };
+  }
+  const result = decided(c, data);
+  // Without decisions of their own the items go with the whole: nobody decided in time, all were rejected at once, or a dry run.
+  const decisions = c.state.decision?.items ?? items.map((): ItemDecision => ({ decision: result.decision, comment: '', changes: {} }));
+  const list = items.map((item, index) => ({ item, index, ...decisions[index]! }));
+  return {
+    done: true,
+    output: {
+      ...result,
+      approvedItems: list.filter((x) => x.decision === 'approved').map((x) => ({ ...x.item, ...x.changes })),
+      rejectedItems: list.filter((x) => x.decision === 'rejected').map((x) => x.item),
+      itemDecisions: list.map((x) => ({ index: x.index, decision: x.decision, comment: x.comment, before: Object.fromEntries(Object.keys(x.changes).map((k) => [k, x.item[k] ?? null])) })),
+    },
+    outputs: [result.decision],
+  };
+}
 
 const review: Executor = async (c) => {
   const text = c.state.own ? asText(c.state.own.text) : c.text('text');

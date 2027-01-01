@@ -3,7 +3,7 @@ import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { many, one } from '../db/database.ts';
-import type { Pins, RunRow, StepRow } from '../engine/types.ts';
+import type { Item, ItemDecision, Pins, RunRow, StepRow } from '../engine/types.ts';
 import { badRequest, HttpError, notFound } from '../errors.ts';
 import { Anything, audit, ID, LIST, Ok, okay, type AppContext, type Routes } from '../http.ts';
 import { redact } from '../redact.ts';
@@ -32,8 +32,13 @@ const RunDetail = RunSummary.extend({
 const Approval = z.object({
   id: z.uuid(), runId: z.uuid(), workflow: z.string(), step: z.string(), kind: z.enum(['approval', 'review', 'action']), title: z.string(), instructions: z.string(), data: Anything, editable: z.boolean(), role: z.enum(['operator', 'editor', 'admin']),
   status: z.enum(['pending', 'approved', 'rejected', 'expired', 'cancelled']), comment: z.string(), decidedBy: z.string().nullable(), decidedAt: z.date().nullable(), dueAt: z.date().nullable(), createdAt: z.date(), mayDecide: z.boolean(),
+  itemCount: z.number().nullable(),
 });
-const ApprovalDetail = Approval.extend({ labels: Labels });
+const ApprovalDetail = Approval.extend({
+  labels: Labels,
+  itemTitle: z.string().nullable(), itemFields: z.array(z.object({ name: z.string(), editable: z.boolean() })).nullable(),
+  items: z.array(z.object({ index: z.number(), data: Anything, decision: z.enum(['approved', 'rejected']).nullable(), comment: z.string(), changes: Anything })).nullable(),
+});
 const Document = z.object({ id: z.uuid(), name: z.string(), mime: z.string(), size: z.number(), origin: z.string(), runId: z.uuid().nullable(), createdAt: z.date() });
 
 const STATUS = "CASE WHEN r.paused THEN 'paused' ELSE r.status END";
@@ -109,7 +114,7 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
 
   // Approvals
 
-  const APPROVAL = `a.id, a.run_id AS "runId", w.name AS workflow, s.node_name AS step, a.kind, a.title, a.instructions, a.data, a.editable, a.role, a.status, a.comment, a.decided_by_name AS "decidedBy", a.decided_at AS "decidedAt", a.due_at AS "dueAt", a.created_at AS "createdAt"
+  const APPROVAL = `a.id, a.run_id AS "runId", w.name AS workflow, s.node_name AS step, a.kind, a.title, a.instructions, a.data, a.editable, a.role, a.status, a.comment, a.decided_by_name AS "decidedBy", a.decided_at AS "decidedAt", a.due_at AS "dueAt", a.created_at AS "createdAt", json_array_length(a.items) AS "itemCount"
     FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflows w ON w.id = r.workflow_id JOIN steps s ON s.id = a.step_id`;
   const showApproval = (role: Role, a: { data: unknown; title: string; role: Level; status: string }) => {
     // Those who decide must see what they decide about. Others see it like the rest of the run.
@@ -129,21 +134,32 @@ export async function runRoutes(app: FastifyInstance, routes: Routes, ctx: AppCo
   });
   routes.add({
     method: 'GET', path: '/approvals/{id}', tag: 'Approvals', access: 'view', summary: 'One approval', params: ID, response: ApprovalDetail,
-    description: '"labels" has what people see instead of the names in "data". Send the names, not the labels, when you decide.',
+    description: '"labels" has what people see instead of the names in "data" and, after "items.", in the items. Send the names, not the labels, when you decide. "items" is null when the approval is one decision.',
     handler: async ({ auth, params }) => {
       const a = await one<{ data: unknown; title: string; role: Level; status: string }>(db, `SELECT ${APPROVAL} WHERE a.org_id = $1 AND a.id = $2`, [auth.orgId, params.id]);
       if (!a) throw notFound();
-      const from = (await one<{ definition: Definition; pins: Pins; node: string; kind: string }>(db, 'SELECT v.definition, r.pins, s.node_id AS node, a.kind FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflow_versions v ON v.id = r.version_id JOIN steps s ON s.id = a.step_id WHERE a.id = $1', [params.id]))!;
-      return { ...showApproval(auth.role, a), labels: from.kind === 'approval' ? ((await runLabels(db, from.definition, from.pins)).steps[from.node]?.input ?? {}) : {} };
+      const from = (await one<{ definition: Definition; pins: Pins; node: string; kind: string; items: Item[] | null; itemTitle: string | null; itemFields: unknown; decisions: ItemDecision[] | null }>(db, 'SELECT v.definition, r.pins, s.node_id AS node, a.kind, a.items, a.item_title AS "itemTitle", a.item_fields AS "itemFields", a.item_decisions AS decisions FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflow_versions v ON v.id = r.version_id JOIN steps s ON s.id = a.step_id WHERE a.id = $1', [params.id]))!;
+      const hide = can(auth.role, 'approve') && atLeast(auth.role, a.role) ? <T>(v: T) => v : redact;
+      const items = from.items?.map((data, index) => {
+        const d = from.decisions?.[index];
+        return { index, data: hide(data), decision: d?.decision ?? null, comment: d?.comment ?? '', changes: hide(d?.changes ?? {}) };
+      });
+      return { ...showApproval(auth.role, a), items: items ?? null, itemTitle: from.itemTitle, itemFields: from.itemFields, labels: from.kind === 'approval' ? ((await runLabels(db, from.definition, from.pins)).steps[from.node]?.input ?? {}) : {} };
     },
   });
   routes.add({
     method: 'POST', path: '/approvals/{id}/decide', tag: 'Approvals', access: 'approve', peopleOnly: true, summary: 'Approve or reject', params: ID,
-    description: 'Only people can decide, never an API key. "data" corrects values when the approval allows it.',
-    body: z.strictObject({ decision: z.enum(['approved', 'rejected']), comment: z.string().trim().max(2000).default(''), data: Anything.optional() }), response: Ok,
+    description: 'Only people can decide, never an API key. "data" corrects values when the approval allows it. When the approval has items, "items" has one decision for each of them, and "decision" is approved when at least one item is. To reject everything, leave "items" out.',
+    body: z.strictObject({
+      decision: z.enum(['approved', 'rejected']), comment: z.string().trim().max(2000).default(''), data: Anything.optional(),
+      items: z.array(z.strictObject({ index: z.number().int().min(0), decision: z.enum(['approved', 'rejected']), comment: z.string().trim().max(2000).default(''), data: Anything.optional() })).max(200).optional(),
+    }), response: Ok,
     handler: async ({ auth, params, body }) => {
       await engine.decide(auth.orgId, params.id, { userId: auth.userId, name: auth.name, role: auth.role }, body);
-      await audit(db, now(), auth, `approval.${body.decision}`, { id: params.id }, body.data ? { corrected: Object.keys(body.data) } : {});
+      await audit(db, now(), auth, `approval.${body.decision}`, { id: params.id }, {
+        ...(body.data ? { corrected: Object.keys(body.data) } : {}),
+        ...(body.items ? { items: body.items.length, approvedItems: body.items.filter((i) => i.decision === 'approved').length } : {}),
+      });
       return okay;
     },
   });

@@ -15,6 +15,7 @@ export type FieldKind =
   | 'fields'
   | 'values'
   | 'labels'
+  | 'itemFields'
   | 'cases'
   | 'json'
   | 'connection'
@@ -575,10 +576,29 @@ export const NODE_TYPES: readonly NodeType[] = [
       { key: 'data', kind: 'values', label: t('What to show', 'Mitä näytetään'), default: {} },
       labels,
       { key: 'editable', kind: 'boolean', label: t('The approver may correct the values', 'Hyväksyjä saa korjata arvoja'), default: false },
+      {
+        key: 'items',
+        kind: 'expression',
+        label: t('Items to decide one by one', 'Yksitellen päätettävät kohteet'),
+        help: t('A list of objects, such as findings. Each one is approved or rejected by itself. Empty: one decision about everything.', 'Luettelo olioita, kuten havaintoja. Jokainen hyväksytään tai hylätään erikseen. Tyhjä: yksi päätös kaikesta.'),
+      },
+      { key: 'itemTitle', kind: 'text', label: t('The field that is the heading of an item', 'Kenttä, joka on kohteen otsikko'), help: t('Empty: title', 'Tyhjä: title') },
+      {
+        key: 'itemFields',
+        kind: 'itemFields',
+        label: t('Fields of an item', 'Kohteen kentät'),
+        help: t('The order, the labels, and what the approver may correct. Other fields are shown after these and stay as they are.', 'Järjestys, näkyvät nimet ja se, mitä hyväksyjä saa korjata. Muut kentät näytetään näiden jälkeen ja pysyvät ennallaan.'),
+      },
       ...approvalFields.slice(2),
     ],
     outputs: APPROVAL_OUTPUTS,
-    results: [{ key: 'data', label: t('The values, with corrections', 'Arvot korjauksineen') }, ...DECISION],
+    results: [
+      { key: 'data', label: t('The values, with corrections', 'Arvot korjauksineen') },
+      ...DECISION,
+      { key: 'approvedItems', label: t('Approved items, with corrections', 'Hyväksytyt kohteet korjauksineen') },
+      { key: 'rejectedItems', label: t('Rejected items', 'Hylätyt kohteet') },
+      { key: 'itemDecisions', label: t('The decision about each item', 'Päätös jokaisesta kohteesta') },
+    ],
     waits: true,
     keywords: 'approve review hyväksy',
   },

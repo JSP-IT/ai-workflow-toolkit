@@ -420,6 +420,15 @@ a.tile:hover { border-color: var(--primary); }
 .approval > * + * { margin-top: 12px; }
 .approval__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 14px; }
 .approval__fields .field:has(textarea) { grid-column: 1 / -1; }
+.approval-items { display: grid; gap: 12px; margin-top: 10px; }
+.approval-item { padding: 12px 14px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius); }
+.approval-item--approved { border-left-color: var(--good); }
+.approval-item--rejected { border-left-color: var(--bad); }
+.approval-item > * + * { margin-top: 10px; }
+.approval-item__head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.approval-item__head h3 { margin: 0; overflow-wrap: anywhere; }
+.approval-item__decide { display: flex; flex-wrap: wrap; gap: 10px; }
+.approval-item__decide input { flex: 1; min-width: 200px; }
 .show-small { display: none; }
 
 /* Tools and knowledge */

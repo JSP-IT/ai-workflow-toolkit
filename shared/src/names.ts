@@ -11,6 +11,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   abstained: t('Did not answer', 'Jätti vastaamatta'),
   agent: t('Agent', 'Agentti'),
   arguments: t('Arguments', 'Argumentit'),
+  before: t('Before the correction', 'Ennen korjausta'),
   body: t('Content', 'Sisältö'),
   category: t('Category', 'Luokka'),
   closed: t('Closed', 'Suljettuja'),
@@ -123,7 +124,7 @@ const FOREIGN: Record<Side, Record<string, readonly string[]>> = {
     action: ['body', 'arguments', 'data'], tool: [''],
   },
   output: {
-    start: [''], 'data.transform': [''], 'data.variables': [''], 'flow.output': [''], 'human.approval': ['data'], 'flow.subworkflow': ['output'], 'ai.extract': ['data'], 'ai.agent': ['data'], 'ai.validate': ['value'],
+    start: [''], 'data.transform': [''], 'data.variables': [''], 'flow.output': [''], 'human.approval': ['data', 'approvedItems', 'rejectedItems', 'itemDecisions.before'], 'flow.subworkflow': ['output'], 'ai.extract': ['data'], 'ai.agent': ['data'], 'ai.validate': ['value'],
     'data.csv': ['rows'], 'http.request': ['body', 'request.body'], 'webhook.send': ['request.body'], 'mcp.tool': ['data'], tool: ['data'],
   },
 };
@@ -144,6 +145,7 @@ export function nameOf(type: string, side: Side, path: string, repeats = false):
   // The items of a list that failed.
   if (repeats && side === 'output' && /^failed(\.(index|code|message))?$/.test(path)) return WORDS[path.split('.').at(-1)!]!;
   if (path === 'error' || path === 'error.code' || path === 'error.message') return WORDS[path.split('.').at(-1)!]!;
+  if (type === 'human.approval' && side === 'input' && at === 'items') return t('Items', 'Kohteet');
   if (isForeign(type, side, at)) return null;
   // In the library these two tell which values an expression can expect.
   if (side === 'output' && (at === 'decision' || at === 'result')) return WORDS[at]!;
@@ -160,7 +162,7 @@ export function choiceOf(type: string, side: Side, path: string, value: string, 
   const at = inRound(path, repeats);
   if (isForeign(type, side, at)) return null;
   const known = nodeType(type);
-  if (side === 'output' && at === 'decision') return known?.outputs.find((o) => o.id === value)?.label ?? null;
+  if (side === 'output' && (at === 'decision' || at === 'itemDecisions.decision')) return known?.outputs.find((o) => o.id === value)?.label ?? null;
   if ((type === 'data.security_report' || type === 'findings.send') && at.endsWith('.severity')) return Object.hasOwn(WORDS, value) ? WORDS[value]! : null;
   return side === 'input' ? (known?.fields.find((f) => f.key === at)?.options?.find((o) => o.value === value)?.label ?? null) : null;
 }

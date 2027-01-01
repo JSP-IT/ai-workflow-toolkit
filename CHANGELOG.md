@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- *Human approval* can ask for a decision about each item of a list. Every item is approved or rejected by itself, with a comment
+  and with corrections in the fields that the step allows. Codes, severities and sources stay as the workflow gave them.
+  Workflows without `items` work as before. See [Deciding on items one by one](docs/workflow-format.md#deciding-on-items-one-by-one).
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

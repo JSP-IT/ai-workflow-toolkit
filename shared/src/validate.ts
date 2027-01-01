@@ -146,6 +146,15 @@ const isEmpty = (v: unknown): boolean =>
   v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0) || (isObject(v) && Object.keys(v).length === 0);
 
 /** A label is optional. When there is one, it is a short text. */
+/** A field of the items that a person decides about one by one. Only an editable one can be corrected. */
+export interface ItemField {
+  name: string;
+  label?: string;
+  editable?: boolean;
+}
+export const itemFieldsOf = (value: unknown): ItemField[] =>
+  (Array.isArray(value) ? value : []).filter((x): x is ItemField => isObject(x) && typeof x.name === 'string' && (x.editable === undefined || typeof x.editable === 'boolean'));
+
 const isLabel = (v: unknown): boolean => v === undefined || (typeof v === 'string' && v.length <= MAX_LABEL);
 
 /** Whether the field is in use, given the other fields. */
@@ -298,6 +307,12 @@ export function validateDefinition(definition: Definition, resources?: Resources
             for (const x of value) if (!isObject(x) || !NAME.test(String(x.name)) || RESERVED.has(String(x.name))) add('error', 'value_type', { nodeId: n.id, field: f.key, detail: isObject(x) ? String(x.name) : '' });
           }
           break;
+        case 'itemFields': {
+          const names = itemFieldsOf(value).map((x) => x.name);
+          if (!Array.isArray(value) || names.length !== value.length || value.some((x) => isObject(x) && !isLabel(x.label))) wrong();
+          for (const [i, name] of names.entries()) if (name.trim() === '' || RESERVED.has(name) || names.indexOf(name) !== i) add('error', 'value_type', { nodeId: n.id, field: f.key, detail: name });
+          break;
+        }
         case 'strings':
           if (!Array.isArray(value) || value.some((x) => typeof x !== 'string')) wrong();
           break;
@@ -326,6 +341,8 @@ export function validateDefinition(definition: Definition, resources?: Resources
           else checkReference(n, f, value);
       }
     }
+    // The items have this name beside the other values of the step.
+    if (type.type === 'human.approval' && !isEmpty(n.config.items) && isObject(n.config.data) && Object.hasOwn(n.config.data, 'items')) add('error', 'value_type', { nodeId: n.id, field: 'data', detail: 'items' });
     if (n.settings?.forEach) {
       if (type.waits || type.outputs.length !== 1 || type.type === 'start') add('error', 'repeat_waits', { nodeId: n.id, field: 'forEach' });
       else checkExpression(n.settings.forEach, n, 'forEach');

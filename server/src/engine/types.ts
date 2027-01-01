@@ -74,7 +74,18 @@ export interface Decision {
   comment: string;
   decidedBy: string;
   data?: Record<string, unknown>;
+  /** One for each item, in the order of the items. */
+  items?: ItemDecision[];
 }
+
+/** What a person decided about one item. `changes` has only the fields that were corrected, with their new values. */
+export interface ItemDecision {
+  decision: 'approved' | 'rejected';
+  comment: string;
+  changes: Record<string, unknown>;
+}
+
+export type Item = Record<string, unknown>;
 
 /** What a step remembers while it is unfinished. The engine writes the first ones; `own` belongs to the kind of step. */
 export interface StepState {
@@ -98,6 +109,8 @@ export interface ApprovalRequest {
   editable?: boolean;
   role?: 'operator' | 'editor' | 'admin';
   dueHours?: number;
+  /** What is decided one by one. */
+  items?: { list: Item[]; title: string; fields: { name: string; editable: boolean }[] };
 }
 
 export type StepResult =

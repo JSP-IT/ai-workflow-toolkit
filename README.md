@@ -51,6 +51,7 @@ For real work, leave `SAMPLE_DATA` empty and read [Installation](docs/installati
 | ![Approval inbox: the values of an invoice can be corrected](docs/screenshots/approval.png) | ![Gallery of templates](docs/screenshots/templates.png) |
 | ![Each proposal is corrected and approved or rejected by itself](docs/screenshots/approval-items.png) | ![A connection to another system](docs/screenshots/connections.png) |
 | ![An agent with its tools and limits](docs/screenshots/agents.png) | ![The editor in the dark theme](docs/screenshots/editor-dark.png) |
+| ![Draft minutes that a person corrects before they become a file](docs/screenshots/approval-minutes.png) | ![Workflows with the result of their latest run](docs/screenshots/workflows.png) |
 
 The same in Finnish: [docs/screenshots/fi](docs/screenshots/fi).
 

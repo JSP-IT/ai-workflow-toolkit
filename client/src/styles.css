@@ -232,6 +232,9 @@ legend { padding: 0 4px; }
 .values > div { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 10px; }
 .values dt { color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
 .values dd { min-width: 0; }
+.values > div:has(> dd > .records, > dd > .table-wrap) { grid-template-columns: minmax(0, 1fr); }
+.records { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.records > li { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .text-value { white-space: pre-wrap; overflow-wrap: anywhere; }
 .document-value { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
 .json { margin: 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--radius-sm); overflow: auto; max-height: 320px; font: 0.82rem/1.45 var(--mono); }

@@ -1,6 +1,6 @@
 {
   "name": "@awt/server",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -11,7 +11,7 @@
     "start": "node src/index.ts"
   },
   "dependencies": {
-    "@awt/shared": "0.2.0",
+    "@awt/shared": "0.3.0",
     "@cfworker/json-schema": "^4.2.0",
     "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.1",

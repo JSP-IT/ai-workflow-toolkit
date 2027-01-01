@@ -161,7 +161,7 @@ made from the earlier template go on as they are.
 - When the time limit of the step ends or the workflow is cancelled, the run is cancelled in the studio. The limit is 30
   minutes unless you change it, and at most an hour.
 - With *A person must allow every change* the step asks before it starts a run.
-- Criteria and approved baselines need a version of RAG Quality Studio after 0.2.0. With an older one the other choices work, and
+- Criteria and approved baselines need RAG Quality Studio 0.3.0 or newer. With an older one the other choices work, and
   `verdict` is `not_judged`.
 - A dry run starts nothing. Evaluation of answers with a language model is not available through this step.
 

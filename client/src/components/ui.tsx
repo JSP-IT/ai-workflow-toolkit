@@ -355,7 +355,7 @@ export interface Names {
   value?: (path: string, value: string) => string | null;
 }
 
-/** A value that anyone can read: the fields of an object as a list, a list of alike objects as a table, the rest as text. */
+/** A value that anyone can read: the fields of an object as a list, a list of alike objects as a table or one below the other, the rest as text. */
 export function ValueView({ value, names, path = '', depth = 0 }: { value: unknown; names?: Names | undefined; path?: string; depth?: number }) {
   const { t, number } = useI18n();
   const at = (key: string) => (path ? `${path}.${key}` : key);
@@ -384,6 +384,18 @@ export function ValueView({ value, names, path = '', depth = 0 }: { value: unkno
     }
     const rows = value.slice(0, 50);
     if (rows.every(isObject)) {
+      // Sentences do not fit the columns of a table: each of them is shown one below the other.
+      if (rows.some((r) => Object.values(r).some((v) => typeof v === 'string' && v.length > 40))) {
+        return (
+          <ol className="records">
+            {rows.map((r, i) => (
+              <li key={i}>
+                <ValueView value={r} names={names} path={path} depth={depth + 1} />
+              </li>
+            ))}
+          </ol>
+        );
+      }
       const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))].slice(0, 8);
       return (
         <div className="table-wrap" tabIndex={0} role="group">

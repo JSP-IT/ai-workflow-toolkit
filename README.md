@@ -49,6 +49,7 @@ For real work, leave `SAMPLE_DATA` empty and read [Installation](docs/installati
 | --- | --- |
 | ![Overview with runs per day, durations and AI use](docs/screenshots/dashboard.png) | ![A run that waits for an approval, with its history](docs/screenshots/run.png) |
 | ![Approval inbox: the values of an invoice can be corrected](docs/screenshots/approval.png) | ![Gallery of templates](docs/screenshots/templates.png) |
+| ![Each proposal is corrected and approved or rejected by itself](docs/screenshots/approval-items.png) | ![A connection to another system](docs/screenshots/connections.png) |
 | ![An agent with its tools and limits](docs/screenshots/agents.png) | ![The editor in the dark theme](docs/screenshots/editor-dark.png) |
 
 The same in Finnish: [docs/screenshots/fi](docs/screenshots/fi).

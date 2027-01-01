@@ -10,6 +10,45 @@ const only = process.argv.slice(2);
 const channel = process.env.BROWSER_CHANNEL ?? 'chrome';
 const root = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
 
+/** A workflow where a person decides on each of two proposals. Returns the id of the approval that waits. */
+async function askAboutEach(context, url, locale) {
+  const t = (en, fi) => (locale === 'fi' ? fi : en);
+  const post = async (path, data) => {
+    const answer = await context.request.post(`${url}/api/v1${path}`, { headers: { 'X-Requested-With': 'ai-workflow-toolkit' }, data });
+    if (!answer.ok()) throw new Error(`${path}: ${answer.status()} ${await answer.text()}`);
+    return answer.json();
+  };
+  const list = [
+    { title: t('Turn on two-step sign-in for remote access', 'Ota kaksivaiheinen kirjautuminen käyttöön etäyhteyksissä'), detail: t('The guideline asks for it in every connection from outside the office. Begin with the administrators.', 'Ohje vaatii sitä jokaisessa yhteydessä toimiston ulkopuolelta. Aloita ylläpitäjistä.'), severity: t('high', 'korkea'), code: 'MFA-1' },
+    { title: t('Try restoring a backup', 'Kokeile varmuuskopion palauttamista'), detail: t('Restore one file server to a spare computer and write down how long it took.', 'Palauta yksi tiedostopalvelin varakoneelle ja kirjaa, kauanko se kesti.'), severity: t('medium', 'keskitaso'), code: 'BAK-2' },
+  ];
+  const { id } = await post('/workflows', {
+    name: t('From assessment to proposals', 'Katselmuksesta ehdotuksiksi'),
+    definition: {
+      nodes: [
+        { id: 'start', type: 'start', name: t('Start', 'Aloitus'), position: { x: 0, y: 100 }, config: { inputs: [{ name: 'list', label: t('Proposals', 'Ehdotukset'), type: 'json', required: true }] } },
+        {
+          id: 'ask', type: 'human.approval', name: t('A person decides on each one', 'Ihminen päättää jokaisesta'), position: { x: 260, y: 100 },
+          config: {
+            title: t('Two proposals from the security assessment', 'Kaksi ehdotusta tietoturvakatselmuksesta'), instructions: t('Correct the texts if needed. Only the ones that you approve go on.', 'Korjaa tekstejä tarvittaessa. Vain hyväksymäsi menevät eteenpäin.'), items: 'input.list', itemTitle: 'title', role: 'operator',
+            itemFields: [{ name: 'title', label: t('Proposal', 'Ehdotus'), editable: true }, { name: 'detail', label: t('What to do', 'Mitä tehdään'), editable: true, type: 'long' }, { name: 'severity', label: t('Severity', 'Vakavuus') }, { name: 'code', label: t('Code', 'Koodi') }],
+          },
+        },
+      ],
+      edges: [{ id: 'e1', source: 'start', output: 'out', target: 'ask' }],
+      variables: [],
+    },
+  });
+  await post(`/workflows/${id}/publish`, {});
+  const run = await post(`/workflows/${id}/runs`, { input: { list } });
+  for (let i = 0; i < 40; i++) {
+    const waiting = (await (await context.request.get(`${url}/api/v1/approvals`)).json()).items.find((a) => a.runId === run.id);
+    if (waiting) return waiting.id;
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error('The approval did not come');
+}
+
 async function shoot(browser, locale, port) {
   const app = await startApp({ port, sample: locale });
   const dir = locale === 'en' ? root : `${root}fi/`;
@@ -51,6 +90,9 @@ async function shoot(browser, locale, port) {
     await page.goto(`/runs/${approval.runId}`);
     await page.locator('.react-flow__node').first().waitFor();
     await picture('run', { fullPage: true });
+    await page.goto(`/approvals/${await askAboutEach(context, app.url, locale)}`);
+    await page.locator('.approval').waitFor();
+    await picture('approval-items', { fullPage: true });
     await page.goto('/agents');
     await picture('agents');
     await page.goto('/tools');

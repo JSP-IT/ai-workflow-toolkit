@@ -85,6 +85,10 @@ describe('the content of a draft', () => {
     });
   });
 
+  it.each([['.'], ['...'], ['…'], ['-'], ['–'], ['null'], ['None'], ['not set'], ['ei sovittu']])('takes %s as a part that is not known', (given) => {
+    expect(make('meeting-minutes-draft', { title: 'A', actions: `Ask; ${given}; ${given}` }).file).toMatchObject({ actions: [{ title: 'Ask', assignee: '', dueOn: null }] });
+  });
+
   it('can come as objects, which keep their line breaks and the kind of a row, and lose other fields such as a price', () => {
     expect(make('quotation-draft', { title: 'A', rows: [{ description: 'Visit', kind: 'hour', quantity: 2.5, unit: 'visit', unitPrice: 75, cost: 40 }] }).file).toMatchObject({ rows: [{ description: 'Visit', kind: 'hour', quantity: '2.5', unit: 'visit' }] });
     expect(make('meeting-minutes-draft', { title: 'A', topics: [{ title: 'B', notes: 'one\ntwo' }] }).file).toMatchObject({ topics: [{ title: 'B', notes: 'one\ntwo' }] });

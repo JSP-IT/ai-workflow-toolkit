@@ -68,7 +68,7 @@ const tidied = (kind: Kind, value: unknown, l: Locale): string => {
 };
 
 // A model writes such words in place of what it did not find.
-const EMPTY = /^([-–—?]|null|none|n\/a|unknown|ei tiedossa)$/i;
+const EMPTY = /^([-–—?.…_]+|null|none|n\/a|unknown|not (set|agreed|specified)|ei (tiedossa|sovittu|määritelty|mainittu))$/i;
 function parts(line: string): string[] {
   const p = line.split(';').map((x) => x.trim()).map((x) => (EMPTY.test(x) ? '' : x));
   while (p.length > 3 && p.at(-1) === '') p.pop();

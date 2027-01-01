@@ -14,7 +14,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   then is the file made. A quotation draft has no prices. Both applications are optional, and nothing is sent to them. See
   [Drafts for Quotation Calculator and Meeting Minutes](docs/business-suite-files.md).
 - The step *Save a draft for another application* checks a draft against every limit of its file. When something does not fit, it
-  tells what is wrong and asks a person to correct it, as many times as needed.
+  tells what is wrong and asks a person to correct it, as many times as needed. What a model writes in place of something it did not
+  find, such as `null` or a full stop, counts as empty.
 
 ### Changed
 

@@ -2,7 +2,7 @@
   "format": "ai-workflow",
   "version": 1,
   "name": "Haun laadun viikkotarkistus",
-  "description": "Mittaa joka maanantai, kuinka hyvin RAG-järjestelmä löytää oikeat lähteet, vertaa tulosta edelliseen ja lähettää huonontuneet kohdat ihmisen hyväksynnällä Tietoturvakatselmukseen.",
+  "description": "Mittaa joka maanantai, kuinka hyvin RAG-järjestelmä löytää oikeat lähteet, vertaa tulosta ajoon, jonka ihminen on hyväksynyt perustasoksi, antaa ihmisen päättää jokaisesta huonontuneesta kohdasta ja lähettää hyväksytyt Tietoturvakatselmukseen.",
   "tags": [
     "laatu",
     "RAG"
@@ -30,7 +30,7 @@
           "y": 140
         },
         "config": {
-          "compare": "previous",
+          "compare": "approved",
           "label": "Viikkotarkistus",
           "language": "fi"
         }
@@ -44,35 +44,54 @@
           "y": 140
         },
         "config": {
-          "condition": "steps.measure.regressed > 0"
+          "condition": "steps.measure.verdict == \"failed\" || (steps.measure.verdict != \"passed\" && steps.measure.regressed > 0)"
         }
       },
       {
         "id": "approve",
         "type": "human.approval",
-        "name": "Ilmoitetaanko näistä?",
+        "name": "Ihminen päättää jokaisesta",
         "position": {
           "x": 780,
           "y": 36
         },
         "config": {
           "data": {
-            "worse": "{{ join(map(steps.measure.regressions, it.ref + \": \" + it.explanation), \"\\n\") }}",
             "improved": "{{ steps.measure.improved }}",
             "errors": "{{ steps.measure.errors }}",
+            "run": "{{ steps.measure.url }}",
             "comparison": "{{ steps.measure.comparisonUrl }}"
           },
           "editable": false,
           "role": "operator",
           "onTimeout": "reject",
-          "title": "Haku huononi {{ steps.measure.regressed }} kysymyksessä",
-          "instructions": "Katso vertailu RAG-laadunvarmistuksessa. Jos hyväksyt, luettelo lähetetään Tietoturvakatselmukseen.",
+          "title": "Haun laatu huononi: {{ length(steps.measure.notMet) }} ehtoa täyttymättä, {{ steps.measure.regressed ?? 0 }} kysymystä huonompia",
+          "instructions": "Katso vertailu hyväksyttyyn perustasoon RAG-laadunvarmistuksessa. Hyväksymäsi kohdat lähetetään havaintoina Tietoturvakatselmukseen. Jos muutos on haluttu, hylkää nämä ja hyväksy uusi ajo perustasoksi RAG-laadunvarmistuksessa.",
           "labels": {
-            "worse": "Mikä huononi",
             "improved": "Parantuneita kysymyksiä",
             "errors": "Epäonnistuneita kysymyksiä",
+            "run": "Ajo",
             "comparison": "Vertailu"
-          }
+          },
+          "items": "slice(concat(map(filter(steps.measure.notMet, it.criterion != \"max_regressed\"), { severity: it.criterion == \"critical_questions\" ? \"high\" : \"medium\", code: it.metric == null ? \"critical\" : it.metric, title: \"Haun hyväksymisehto ei täyty: \" + (it.metric ?? \"kriittiset kysymykset\"), detail: it.explanation }), map(steps.measure.regressions, { severity: it.critical ? \"high\" : \"medium\", code: it.ref, title: \"Haku huononi kysymyksessä \" + it.ref, detail: it.explanation })), 0, 200)",
+          "itemFields": [
+            {
+              "name": "title",
+              "label": "Havainto"
+            },
+            {
+              "name": "detail",
+              "label": "Mikä huononi"
+            },
+            {
+              "name": "severity",
+              "label": "Vakavuus"
+            },
+            {
+              "name": "code",
+              "label": "Koodi"
+            }
+          ]
         }
       },
       {
@@ -86,7 +105,7 @@
         "config": {
           "source": "AI Workflow Toolkit",
           "title": "Haun laatu huononi",
-          "findings": "map(steps.measure.regressions, { severity: \"medium\", code: it.ref, title: \"Haku huononi kysymyksessä \" + it.ref, detail: it.explanation })"
+          "findings": "steps.approve.approvedItems"
         }
       },
       {
@@ -139,8 +158,8 @@
         },
         "config": {
           "role": "operator",
-          "title": "{{ steps.measure.compared ? \"Haun laatu ei ole huonontunut\" : \"Haun laatu mitattiin ensimmäisen kerran\" }}",
-          "message": "{{ steps.measure.url }}"
+          "title": "{{ steps.measure.compared ? \"Haun laatu ei ole huonontunut\" : \"Haun laadulla ei ole vielä hyväksyttyä perustasoa\" }}",
+          "message": "{{ steps.measure.compared ? \"\" : \"Katso ajo. Jos se on hyvä, hyväksy se perustasoksi, niin seuraavia verrataan siihen. \" }}{{ steps.measure.url }}"
         }
       }
     ],

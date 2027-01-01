@@ -15,6 +15,19 @@ export interface StudioRun {
   summary: Record<string, unknown> | null;
   error: string | null;
   createdAt: string;
+  /** Whether the run met the acceptance criteria of the studio. Missing in versions before them. */
+  verdict?: { status: string; reason: string | null; reasons: StudioCheck[] };
+}
+/** One acceptance criterion and what the run had. */
+export interface StudioCheck {
+  criterion: string;
+  metric: string | null;
+  result: string;
+  limit: number;
+  value: number | null;
+  runValue: number | null;
+  baselineValue: number | null;
+  questionIds: string[];
 }
 interface Side {
   firstRelevantRank?: number | null;
@@ -22,7 +35,10 @@ interface Side {
   citationIssues?: number | null;
 }
 export interface StudioQuestion {
+  questionId?: string;
   ref: string;
+  /** Marked in the studio as one that may never fail. */
+  critical?: boolean;
   kind?: string;
   status: string;
   reasons: string[];
@@ -118,6 +134,16 @@ export function ragQualityStudio(outbound: Outbound, o: { baseUrl: string; token
         cursor = page.nextCursor;
       }
     },
+    /** The run that a person has approved as the baseline of the dataset and the endpoint. */
+    async approved(datasetId: string, endpointId: string, signal: AbortSignal): Promise<Pick<StudioRun, 'id' | 'label' | 'createdAt'> | null> {
+      const page = await call('GET', `/baselines?datasetId=${id(datasetId)}&endpointId=${id(endpointId)}`, { signal }).catch((err: unknown) => {
+        if (err instanceof StepError && (err.details as { status?: number } | undefined)?.status === 404) throw new StepError('baseline', 'This version of RAG Quality Studio has no approved baselines. Update it, or compare with the previous run');
+        throw err;
+      });
+      if (!Array.isArray(page.items)) throw strange();
+      const found = page.items.filter(isObject).find((b) => b.current === true && typeof b.runId === 'string' && b.runId);
+      return found ? { id: found.runId as string, label: text(found.runLabel), createdAt: text(found.runCreatedAt) } : null;
+    },
     async compare(baseline: string, candidate: string, signal: AbortSignal): Promise<StudioComparison> {
       const b = await call('GET', `/comparisons?baseline=${id(baseline)}&candidate=${id(candidate)}`, { signal, timeoutMs: 60_000 });
       if (!isObject(b.counts) || !Array.isArray(b.questions)) throw strange();
@@ -158,4 +184,45 @@ export function explain(q: StudioQuestion, language: 'en' | 'fi'): string {
     return `${reason}.`;
   });
   return said.join(' ');
+}
+
+const METRICS: Readonly<Record<string, [en: string, fi: string]>> = {
+  mrr: ['MRR', 'MRR'],
+  recall: ['Recall@', 'Recall@'],
+  hit: ['Hit rate@', 'Osumaosuus@'],
+  'citations.citationPrecision': ['Cited sources that are expected', 'Viitatuista odotettuja'],
+  'citations.retrievedSupportRate': ['Cited sources that were retrieved', 'Viitatuista haettuja'],
+  errorRate: ['Share of failed requests', 'Epäonnistuneiden pyyntöjen osuus'],
+};
+
+/** An acceptance criterion that was not met, in words. `refs`: the critical questions that it is about, when they are known. */
+export function explainCheck(c: StudioCheck, language: 'en' | 'fi', refs: readonly string[] = []): string {
+  const fi = language === 'fi';
+  // Enough decimals to tell a value from the limit that it is just over.
+  const number = (v: number | null, least: number) => {
+    if (typeof v !== 'number') return '–';
+    const close = v !== c.limit && Math.abs(v - c.limit) < 10 ** -least;
+    return new Intl.NumberFormat(fi ? 'fi-FI' : 'en-GB', { minimumFractionDigits: least, maximumFractionDigits: close ? 6 : Math.max(least, 3) }).format(v);
+  };
+  const [name, k] = asParts(c.metric);
+  const metric = (METRICS[name]?.[fi ? 1 : 0] ?? name) + k;
+  const [value, limit] = [number(c.value, 0), number(c.limit, 0)];
+  const change = `${number(c.baselineValue, 3)} → ${number(c.runValue, 3)}`;
+  switch (c.criterion) {
+    case 'minimum': return fi ? `${metric}: ${number(c.value, 3)}; vaaditaan vähintään ${number(c.limit, 3)}.` : `${metric}: ${number(c.value, 3)}; at least ${number(c.limit, 3)} is needed.`;
+    case 'maximum': return fi ? `${metric}: ${number(c.value, 3)}; sallitaan enintään ${number(c.limit, 3)}.` : `${metric}: ${number(c.value, 3)}; at most ${number(c.limit, 3)} is allowed.`;
+    case 'max_decrease': return fi ? `${metric}: ${number(c.value, 1)} prosenttiyksikköä pienempi kuin hyväksytyssä perustasossa (${change}); sallitaan enintään ${limit}.` : `${metric}: ${number(c.value, 1)} percentage points lower than in the approved baseline (${change}); at most ${limit} is allowed.`;
+    case 'max_increase': return fi ? `${metric}: ${number(c.value, 1)} prosenttiyksikköä suurempi kuin hyväksytyssä perustasossa (${change}); sallitaan enintään ${limit}.` : `${metric}: ${number(c.value, 1)} percentage points higher than in the approved baseline (${change}); at most ${limit} is allowed.`;
+    case 'max_regressed': return fi ? `Kysymyksiä, joiden tulos heikkeni hyväksytystä perustasosta: ${value}; sallitaan enintään ${limit}.` : `Questions that got worse than in the approved baseline: ${value}; at most ${limit} is allowed.`;
+    case 'critical_questions': {
+      const which = refs.length ? ` (${refs.join(', ')})` : '';
+      return fi ? `Kriittisiä kysymyksiä, jotka epäonnistuivat tai heikkenivät: ${value}${which}; yhtään ei sallita.` : `Critical questions that failed or got worse: ${value}${which}; none is allowed.`;
+    }
+    default: return `${c.criterion}${c.metric ? ` ${metric}` : ''}: ${value} (${limit}).`;
+  }
+}
+/** recall@5 is the metric recall with 5 first sources. */
+function asParts(metric: string | null): [name: string, k: string] {
+  const [name = '', k = ''] = (metric ?? '').split('@');
+  return [name, k];
 }

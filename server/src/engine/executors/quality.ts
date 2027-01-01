@@ -3,7 +3,7 @@ import { pause } from '../../ai/distributed.ts';
 import { canonical } from '../../canonical.ts';
 import { one } from '../../db/database.ts';
 import { ServerStopping, StepError } from '../../errors.ts';
-import { explain, ragQualityStudio, type Studio, type StudioRun } from '../../integrations/rag-quality.ts';
+import { explain, explainCheck, ragQualityStudio, type Studio, type StudioQuestion, type StudioRun } from '../../integrations/rag-quality.ts';
 import { secretContext, useConnection } from '../../services/connections.ts';
 import { performOnce } from '../external.ts';
 import type { Executor, StepContext } from '../types.ts';
@@ -28,13 +28,17 @@ interface Begun {
 }
 
 const FINISHED = new Set(['completed', 'cancelled', 'failed']);
-const asBaseline = (r: StudioRun): Baseline => ({ runId: r.id, label: asText(r.label), createdAt: asText(r.createdAt) });
+const asBaseline = (r: Pick<StudioRun, 'id' | 'label' | 'createdAt'>): Baseline => ({ runId: r.id, label: asText(r.label), createdAt: asText(r.createdAt) });
 
 async function baselineOf(c: StepContext, studio: Studio, body: Begun['body']): Promise<Baseline | null> {
   const compare = asText(c.node.config.compare ?? 'previous');
   if (compare === 'none') return null;
   if (compare === 'previous') {
     const found = await studio.previous(body.datasetId, body.endpointId, c.signal);
+    return found && asBaseline(found);
+  }
+  if (compare === 'approved') {
+    const found = await studio.approved(body.datasetId, body.endpointId, c.signal);
     return found && asBaseline(found);
   }
   const wrong = (why: string) => new StepError('baseline', `The run to compare with cannot be used: ${why}`);
@@ -61,17 +65,36 @@ async function ended(c: StepContext, studio: Studio, runId: string, until: numbe
   }
 }
 
+const language = (c: StepContext) => (c.node.config.language === 'fi' ? 'fi' : 'en');
+
+/** What the studio decided by its own acceptance criteria. This application only tells it on. */
+function verdict(c: StepContext, run: StudioRun, questions: readonly StudioQuestion[]): Record<string, unknown> {
+  const v = run.verdict;
+  const refs = new Map(questions.map((q) => [q.questionId, asText(q.ref)]));
+  return {
+    verdict: v?.status ?? 'not_judged',
+    verdictReason: v?.reason ?? null,
+    notMet: (v?.reasons ?? []).filter((r) => r.result === 'not_met').map((r) => ({
+      criterion: r.criterion,
+      metric: r.metric,
+      limit: r.limit,
+      value: r.value,
+      explanation: explainCheck(r, language(c), r.criterion === 'critical_questions' ? r.questionIds.flatMap((id) => refs.get(id) ?? []).slice(0, 20) : []),
+    })),
+  };
+}
+
 const NOTHING = { compared: false, baseline: null, comparisonUrl: null, regressed: null, improved: null, mixed: null, unchanged: null, notCompared: null, regressions: [] };
 
-async function comparison(c: StepContext, studio: Studio, baseline: Baseline | null, runId: string): Promise<Record<string, unknown>> {
-  if (!baseline) return NOTHING;
-  const { counts, questions } = await studio.compare(baseline.runId, runId, c.signal);
+async function comparison(c: StepContext, studio: Studio, baseline: Baseline | null, run: StudioRun): Promise<Record<string, unknown>> {
+  if (!baseline) return { ...NOTHING, ...verdict(c, run, []) };
+  const { counts, questions } = await studio.compare(baseline.runId, run.id, c.signal);
   const count = (name: string) => counts[name] ?? 0;
-  const language = c.node.config.language === 'fi' ? 'fi' : 'en';
   return {
+    ...verdict(c, run, questions),
     compared: true,
     baseline,
-    comparisonUrl: studio.comparisonPage(baseline.runId, runId),
+    comparisonUrl: studio.comparisonPage(baseline.runId, run.id),
     regressed: count('regressed'),
     improved: count('improved'),
     mixed: count('mixed'),
@@ -79,7 +102,7 @@ async function comparison(c: StepContext, studio: Studio, baseline: Baseline | n
     // Questions that only one of the runs has.
     notCompared: count('only_baseline') + count('only_candidate'),
     // The texts of the questions and of the answers stay in the studio.
-    regressions: questions.filter((q) => q.status === 'regressed').map((q) => ({ ref: asText(q.ref), reasons: q.reasons, explanation: explain(q, language) })),
+    regressions: questions.filter((q) => q.status === 'regressed').map((q) => ({ ref: asText(q.ref), critical: q.critical === true, reasons: q.reasons, explanation: explain(q, language(c)) })),
   };
 }
 
@@ -91,7 +114,7 @@ const measure: Executor = async (c) => {
   const body = begun?.body ?? { datasetId: c.text('datasetId').trim(), endpointId: c.text('endpointId').trim(), label: c.text('label').trim().slice(0, 200) };
   const shown = { connection: connection.name, ...body, compare: asText(c.node.config.compare ?? 'previous') };
   c.showInput(shown);
-  if (c.run.dry_run) return { done: true, output: { simulated: true, runId: null, url: null, questions: 0, errors: 0, metrics: null, ...NOTHING } };
+  if (c.run.dry_run) return { done: true, output: { simulated: true, runId: null, url: null, questions: 0, errors: 0, metrics: null, ...NOTHING, verdict: null, verdictReason: null, notMet: [] } };
   // The permission is asked before the measurement and not again when the step goes on with it or measures the same again.
   if (!earlier?.key || canonical(earlier.seen) !== canonical(shown)) {
     const wait = permission(c, connection.require_approval, `${c.node.name} → ${connection.name}`, shown);
@@ -149,7 +172,7 @@ const measure: Executor = async (c) => {
   const count = (name: string) => (typeof metrics[name] === 'number' ? metrics[name] : 0);
   return {
     done: true,
-    output: { runId, url: studio.runPage(runId), questions: count('questionCount'), errors: count('errors'), metrics, ...(await comparison(c, studio, state.baseline, runId)) },
+    output: { runId, url: studio.runPage(runId), questions: count('questionCount'), errors: count('errors'), metrics, ...(await comparison(c, studio, state.baseline, run)) },
   };
 };
 

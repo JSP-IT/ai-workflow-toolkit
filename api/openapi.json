@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AI Workflow Toolkit API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Everything that the user interface does. Programs use an API key of one organisation: `Authorization: Bearer awt_…`. Requests of a browser session that change something need the header `X-Requested-With: ai-workflow-toolkit`.",
     "license": {
       "name": "MIT",

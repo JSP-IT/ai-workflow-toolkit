@@ -132,7 +132,7 @@ describe('accounts', () => {
   it('has a health check, security headers and no answers about its inside', async () => {
     const w = await world();
     const health = await w.anonymous('GET', '/api/health');
-    expect(health.body).toEqual({ status: 'ok', version: '0.3.0' });
+    expect(health.body).toEqual({ status: 'ok', version: '0.4.0' });
     expect(health.headers['content-security-policy']).toContain("default-src 'self'");
     expect(String(health.headers['content-security-policy'])).not.toContain('unsafe');
     expect(health.headers).toMatchObject({ 'x-content-type-options': 'nosniff' });

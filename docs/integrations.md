@@ -13,7 +13,7 @@ Everything here is optional. The application works on its own with the mock prov
 | [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit) | Signed webhooks, both ways | `TimestampedHmacSha256V1` | Its documented signature |
 | [rag-quality-studio](https://github.com/JSP-IT/rag-quality-studio) | Asking a RAG system and measuring a collection of this application | `rag-evaluation/1` | Its documented contract |
 | [RAG Quality Studio](#measuring-search-quality) | Measuring a RAG system by a schedule and noticing what got worse | Its REST API, `/api/v1/runs` and `/api/v1/comparisons` | Version 0.2.0 before its release, with its demonstration data |
-| [Quotation Calculator](business-suite-files.md) and [Meeting Minutes](business-suite-files.md) | Opening drafts that a person has checked | The files `business-suite/quotation-draft` 1 and `business-suite/meeting-minutes-draft` 1 | The rules of the files. Not yet tried with released versions of the two |
+| [Quotation Calculator](business-suite-files.md) and [Meeting Minutes](business-suite-files.md) | Opening drafts that a person has checked | The files `business-suite/quotation-draft` 1 and `business-suite/meeting-minutes-draft` 1 | Files of both templates, in English and in Finnish, were opened in Quotation Calculator 0.15.0 and Meeting Minutes 0.13.0 |
 | [mcp-capability-registry](https://github.com/JSP-IT/mcp-capability-registry) | Following changes of MCP servers | Its inventory file | Its documented format |
 
 ## AI providers

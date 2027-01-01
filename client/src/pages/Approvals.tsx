@@ -1,4 +1,4 @@
-import { labelAt, nameOf } from '@awt/shared';
+import { choiceOf, labelAt, nameOf } from '@awt/shared';
 import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -59,7 +59,14 @@ const NO_DRAFT: ItemDraft = { comment: '', edited: {} };
 
 /** One item of an approval: what the workflow gave, what may be corrected, and the decision about it. */
 function Item({ item, approval: a, draft, change, field }: { item: ApprovalItem; approval: Approval; draft: ItemDraft; change: (d: ItemDraft) => void; field: (path: string) => string | null }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
+  const names = {
+    field: (path: string) => field(`items.${path}`),
+    value: (path: string, v: string) => {
+      const word = choiceOf('human.approval', 'input', `items.${path}`, v);
+      return word && text(word);
+    },
+  };
   const n = item.index + 1;
   const fields = a.itemFields ?? [];
   const has = (k: string) => Object.hasOwn(item.data, k);
@@ -77,7 +84,7 @@ function Item({ item, approval: a, draft, change, field }: { item: ApprovalItem;
         <h3 id={id}>{n}. {heading}</h3>
         {item.decision && <Status status={item.decision} small />}
       </div>
-      {fixed.length > 0 && <ValueView value={Object.fromEntries(fixed.map((k) => [k, now[k]]))} names={{ field: (path) => field(`items.${path}`) }} />}
+      {fixed.length > 0 && <ValueView value={Object.fromEntries(fixed.map((k) => [k, now[k]]))} names={names} />}
       {editable.size > 0 && (
         <div className="approval__fields">
           {order.filter((k) => editable.has(k)).map((k) => (
@@ -91,7 +98,7 @@ function Item({ item, approval: a, draft, change, field }: { item: ApprovalItem;
       {Object.keys(before).length > 0 && (
         <details open>
           <summary>{t('approvals.original')}</summary>
-          <ValueView value={before} names={{ field: (path) => field(`items.${path}`) }} />
+          <ValueView value={before} names={names} />
         </details>
       )}
       {a.mayDecide ? (

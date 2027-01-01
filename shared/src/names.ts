@@ -162,9 +162,13 @@ export function nameOf(type: string, side: Side, path: string, repeats = false):
   return Object.hasOwn(WORDS, last) ? WORDS[last]! : null;
 }
 
+const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
+
 /** The words for a value that is one of the application's own choices, such as the decision of an approval. */
 export function choiceOf(type: string, side: Side, path: string, value: string, repeats = false): Text | null {
   const at = inRound(path, repeats);
+  // What a person decides on is often a finding. The names of the fields are the author's, but these five words are not.
+  if (type === 'human.approval' && /^(items|approvedItems|rejectedItems)\.severity$/.test(at) && SEVERITIES.includes(value)) return WORDS[value]!;
   if (isForeign(type, side, at)) return null;
   const known = nodeType(type);
   if (side === 'output' && (at === 'decision' || at === 'itemDecisions.decision')) return known?.outputs.find((o) => o.id === value)?.label ?? null;

@@ -210,6 +210,7 @@ describe('approvals', () => {
     const first = within(await screen.findByRole('listitem', { name: '1. Patch it' }));
     expect(first.getByText('Ennen korjausta')).toBeInTheDocument();
     expect(first.getByText('Patch the gateway')).toBeInTheDocument();
+    expect(first.getByText('Kriittinen')).toBeInTheDocument();
     expect(item('2. Turn on MFA').getByText('Ei nyt')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tallenna päätökset' })).toBeNull();
   });

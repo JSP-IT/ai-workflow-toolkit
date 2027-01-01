@@ -13,6 +13,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - `GET /api/v1/summary` gives a few numbers for a common start page: approvals that wait for this person, runs that go on and
   runs that failed, and for administrators the API keys that end. The setting `SUMMARY_ORIGIN` names the one address whose page
   may read it. It is empty by default.
+- A template for critical risks: a signed message from Security Audit Toolkit starts it, the AI proposes actions from the
+  guidelines, a person decides on each one, and the approved ones go back as one finding. The risk itself is not changed.
 - The tab of the settings is in the address, for example `/settings?tab=keys`.
 
 ## [0.2.0] - 2026-12-27

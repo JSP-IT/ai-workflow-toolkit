@@ -1,0 +1,274 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Actions for a critical risk",
+  "description": "Starts when Security Audit Toolkit tells about a critical risk. Finds the guideline, proposes actions, lets a person decide on each one and sends the approved ones back as one finding. It changes nothing in the risk.",
+  "tags": [
+    "security",
+    "risks"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "A risk becomes critical",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "event",
+              "label": "Message from Security Audit Toolkit",
+              "type": "json",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "critical",
+        "type": "flow.condition",
+        "name": "Is it an open critical risk?",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "condition": "input.event.event == \"risk.critical\" && input.event.risk.severity == \"critical\" && !contains([\"closed\", \"accepted\"], input.event.risk.status)"
+        }
+      },
+      {
+        "id": "guideline",
+        "type": "ai.rag",
+        "name": "Find the guideline",
+        "position": {
+          "x": 520,
+          "y": 62
+        },
+        "config": {
+          "source": "collection",
+          "topK": 2,
+          "question": "{{ input.event.risk.title }}. {{ input.event.risk.category }}"
+        }
+      },
+      {
+        "id": "propose",
+        "type": "ai.generate",
+        "name": "Propose actions",
+        "position": {
+          "x": 780,
+          "y": 62
+        },
+        "config": {
+          "connectionId": "default",
+          "temperature": 0.2,
+          "maxTokens": 400,
+          "system": "You help a small company to correct a serious risk in its information security. Write three to five actions in English, the most urgent first. Write each action on a line of its own, as one short sentence that tells what to do. Write no introduction, no numbers and no headings. Follow the guideline of the company when it fits. Do not invent people, products or dates, and do not say how serious the risk is.",
+          "prompt": "The risk: {{ input.event.risk.title }}\nThe category: {{ input.event.risk.category }}\n\nThe guideline of the company:\n{{ steps.guideline.context }}"
+        },
+        "settings": {
+          "maxAttempts": 3,
+          "backoffSeconds": 10,
+          "timeoutSeconds": 900
+        }
+      },
+      {
+        "id": "any",
+        "type": "flow.condition",
+        "name": "Were there proposals?",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "condition": "length(filter(split(steps.propose.text, \"\\n\"), length(trim(it)) > 3)) > 0"
+        }
+      },
+      {
+        "id": "approve",
+        "type": "human.approval",
+        "name": "A person decides on each action",
+        "position": {
+          "x": 1300,
+          "y": 10
+        },
+        "config": {
+          "data": {
+            "category": "{{ input.event.risk.category }}",
+            "score": "{{ input.event.risk.score }}",
+            "due": "{{ input.event.risk.dueOn }}",
+            "guideline": "{{ steps.guideline.context }}"
+          },
+          "editable": false,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Critical risk {{ input.event.risk.number }}: {{ input.event.risk.title }}",
+          "instructions": "The AI has proposed these actions from the guideline. Correct and approve the ones that fit. They go to the audit application as one finding, where a person decides what is done. The risk itself does not change.",
+          "labels": {
+            "category": "Category",
+            "score": "Risk score",
+            "due": "To be corrected by",
+            "guideline": "Guideline and its source"
+          },
+          "items": "map(slice(filter(split(steps.propose.text, \"\\n\"), length(trim(it)) > 3), 0, 10), { code: input.event.risk.number + \".\" + (index + 1), title: trim(contains([\"-\", \"*\", \"•\"], slice(trim(it), 0, 1)) ? slice(trim(it), 1) : contains([\".\", \")\"], slice(trim(it), 1, 2)) ? slice(trim(it), 2) : trim(it)) })",
+          "itemFields": [
+            {
+              "name": "title",
+              "label": "Action",
+              "editable": true
+            },
+            {
+              "name": "code",
+              "label": "Code"
+            }
+          ]
+        }
+      },
+      {
+        "id": "send",
+        "type": "findings.send",
+        "name": "Send the approved actions",
+        "position": {
+          "x": 1560,
+          "y": -42
+        },
+        "config": {
+          "source": "AI Workflow Toolkit",
+          "title": "Approved actions for risk {{ input.event.risk.number }}",
+          "findings": "[{ severity: \"medium\", code: \"RISK-\" + input.event.risk.number, title: \"Approved actions: \" + input.event.risk.title, detail: join(map(steps.approve.approvedItems, \"- \" + it.title), \"\\n\") }]"
+        }
+      },
+      {
+        "id": "sent",
+        "type": "flow.output",
+        "name": "Sent",
+        "position": {
+          "x": 1820,
+          "y": -42
+        },
+        "config": {
+          "values": {
+            "actions": "{{ length(steps.approve.approvedItems) }}",
+            "importId": "{{ steps.send.importId }}"
+          },
+          "labels": {
+            "actions": "Approved actions",
+            "importId": "Import in the audit application"
+          }
+        }
+      },
+      {
+        "id": "declined",
+        "type": "notify",
+        "name": "Tell about the rejection",
+        "position": {
+          "x": 1560,
+          "y": 114
+        },
+        "config": {
+          "role": "operator",
+          "title": "No action was approved for risk {{ input.event.risk.number }}",
+          "message": "{{ steps.approve.comment }}"
+        }
+      },
+      {
+        "id": "nothing",
+        "type": "notify",
+        "name": "Ask a person to plan",
+        "position": {
+          "x": 1300,
+          "y": 218
+        },
+        "config": {
+          "role": "operator",
+          "title": "Plan the actions for risk {{ input.event.risk.number }} yourself",
+          "message": "The AI gave no proposal."
+        }
+      },
+      {
+        "id": "other",
+        "type": "flow.output",
+        "name": "Nothing to do",
+        "position": {
+          "x": 520,
+          "y": 244
+        },
+        "config": {
+          "values": {
+            "result": "The message was not about an open critical risk."
+          },
+          "labels": {
+            "result": "Result"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-critical",
+        "source": "start",
+        "output": "out",
+        "target": "critical"
+      },
+      {
+        "id": "critical:true-guideline",
+        "source": "critical",
+        "output": "true",
+        "target": "guideline"
+      },
+      {
+        "id": "critical:false-other",
+        "source": "critical",
+        "output": "false",
+        "target": "other"
+      },
+      {
+        "id": "guideline:out-propose",
+        "source": "guideline",
+        "output": "out",
+        "target": "propose"
+      },
+      {
+        "id": "propose:out-any",
+        "source": "propose",
+        "output": "out",
+        "target": "any"
+      },
+      {
+        "id": "any:true-approve",
+        "source": "any",
+        "output": "true",
+        "target": "approve"
+      },
+      {
+        "id": "any:false-nothing",
+        "source": "any",
+        "output": "false",
+        "target": "nothing"
+      },
+      {
+        "id": "approve:approved-send",
+        "source": "approve",
+        "output": "approved",
+        "target": "send"
+      },
+      {
+        "id": "approve:rejected-declined",
+        "source": "approve",
+        "output": "rejected",
+        "target": "declined"
+      },
+      {
+        "id": "send:out-sent",
+        "source": "send",
+        "output": "out",
+        "target": "sent"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

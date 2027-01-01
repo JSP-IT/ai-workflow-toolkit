@@ -16,6 +16,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   category: t('Category', 'Luokka'),
   closed: t('Closed', 'Suljettuja'),
   code: t('Code', 'Koodi'),
+  comment: t('Comment', 'Kommentti'),
   connection: t('Connection', 'Yhteys'),
   count: t('Number', 'Määrä'),
   createdAt: t('Made', 'Tehty'),

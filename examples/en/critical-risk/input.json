@@ -1,0 +1,20 @@
+{
+  "event": {
+    "format": "security-audit-event",
+    "version": 1,
+    "event": "risk.critical",
+    "id": "019ad91c-6d0a-7c3e-9a53-6f3c1d0c7b11",
+    "occurredAt": "2026-12-01T09:00:00Z",
+    "risk": {
+      "number": 12,
+      "title": "The database cannot be restored",
+      "category": "Backups and recovery",
+      "likelihood": 5,
+      "impact": 5,
+      "score": 25,
+      "severity": "critical",
+      "status": "open",
+      "dueOn": "2026-12-31"
+    }
+  }
+}

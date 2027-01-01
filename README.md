@@ -55,7 +55,7 @@ The same in Finnish: [docs/screenshots/fi](docs/screenshots/fi).
 
 ## Templates
 
-All but the last one run with invented data and the mock provider. The files are in [examples/](examples).
+All but the last two run with invented data and the mock provider. The files are in [examples/](examples).
 
 | Template | What happens |
 | --- | --- |
@@ -65,6 +65,7 @@ All but the last one run with invented data and the mock provider. The files are
 | Quotation draft | Picks out the needs, calculates a price, and a person reviews the quotation |
 | Security assessment review | Reads a report, summarises the open risks and prepares a task list for a person to check |
 | Weekly check of search quality | Measures a RAG system every Monday and reports what got worse after an approval. Needs connections to RAG Quality Studio and Security Audit Toolkit |
+| Actions for a critical risk | Starts from a message of Security Audit Toolkit, proposes actions from your guidelines, and sends back those that a person approves one by one. Needs a connection to Security Audit Toolkit and a knowledge collection |
 
 ## What starts a workflow
 

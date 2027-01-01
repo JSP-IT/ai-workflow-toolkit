@@ -1,5 +1,6 @@
 import { ROLES, type Level, type Role } from '@awt/shared';
 import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { api, qs } from '../api/client.ts';
 import type { List } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
@@ -232,10 +233,13 @@ type Tab = 'you' | 'organization' | 'people' | 'keys' | 'audit' | 'server';
 export function Settings() {
   const { t } = useI18n();
   const { me, may } = useAuth();
-  const [tab, setTab] = useState<Tab>('you');
+  const [params, setParams] = useSearchParams();
   const tabs: { id: Tab; label: string }[] = [{ id: 'you', label: t('settings.you') }];
   if (may('inspect')) for (const id of ['organization', 'people', 'keys', 'audit'] as const) tabs.push({ id, label: t(`settings.${id}`) });
   if (me!.user.platformAdmin) tabs.push({ id: 'server', label: t('settings.server') });
+  // The tab is in the address, so that another page can point to it. One that this person does not have opens the first.
+  const tab = tabs.find((x) => x.id === params.get('tab'))?.id ?? 'you';
+  const setTab = (id: Tab) => setParams(id === 'you' ? {} : { tab: id }, { replace: true });
   return (
     <>
       <PageHeader title={t('settings.title')} />

@@ -55,6 +55,7 @@ const Env = z.object({
   RETENTION_DAYS: int(90, 1, 3650),
   SAMPLE_DATA: z.enum(['', 'false', 'en', 'fi']).default(''),
   PUBLIC_URL: z.string().trim().default('').refine((v) => v === '' || isOrigin(v), 'must be an address without a path, such as https://workflows.example.com').transform((v) => v.replace(/\/$/, '')),
+  SUMMARY_ORIGIN: z.string().trim().default('').refine((v) => v === '' || isOrigin(v), 'must be one address without a path, such as https://start.example.com').transform((v) => (v ? new URL(v).origin : '')),
   OIDC_ISSUER: z.string().trim().default('').refine((v) => v === '' || webAddress(v) !== null, 'must be an address that begins with https://'),
   OIDC_CLIENT_ID: z.string().trim().default(''),
   OIDC_CLIENT_SECRET: z.string().trim().default(''),
@@ -91,6 +92,8 @@ export interface Config {
   oidc: OidcConfig | null;
   /** Whether people can sign in with a password of this application. */
   localLogin: boolean;
+  /** The address whose page may read the summary with the session of the person, or empty: none. */
+  summaryOrigin: string;
   outbound: OutboundConfig;
 }
 
@@ -145,6 +148,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     oidc,
     // Without single sign-on there would be no way in.
     localLogin: oidc === null || e.AUTH_LOCAL_LOGIN,
+    summaryOrigin: e.SUMMARY_ORIGIN,
     outbound: { disabled: e.OUTBOUND_DISABLED, allowedHosts: e.OUTBOUND_ALLOWED_HOSTS, privateHosts: e.OUTBOUND_PRIVATE_HOSTS },
   };
 }

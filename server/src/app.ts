@@ -20,6 +20,7 @@ import { accountRoutes } from './routes/account.ts';
 import { resourceRoutes } from './routes/resources.ts';
 import { runRoutes } from './routes/runs.ts';
 import { ssoRoutes } from './routes/sso.ts';
+import { summaryRoutes } from './routes/summary.ts';
 import { workflowRoutes } from './routes/workflows.ts';
 import { sameText, SecretBox, sha256 } from './secrets.ts';
 import { secretContext } from './services/connections.ts';
@@ -101,6 +102,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     for (const [k, v] of Object.entries(HEADERS)) reply.header(k, v);
     if (config.cookieSecure) reply.header('Strict-Transport-Security', 'max-age=31536000');
     if (request.url.startsWith('/api/') || request.url.startsWith('/hooks/') || request.url.startsWith('/auth/')) reply.header('Cache-Control', 'no-store');
+    // One page elsewhere may read one address, with the cookies of the person. It may also read that nobody is signed in.
+    if (config.summaryOrigin && request.method === 'GET' && request.url === `${API}/summary`) {
+      reply.header('Vary', 'Origin');
+      if (request.headers.origin === config.summaryOrigin) reply.header('Access-Control-Allow-Origin', config.summaryOrigin).header('Access-Control-Allow-Credentials', 'true');
+    }
   });
   await app.register(rateLimit, { max: 1200, timeWindow: '1 minute', errorResponseBuilder: () => new HttpError(429, 'too_many_requests', 'Too many requests. Try again in a moment.') });
 
@@ -114,11 +120,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return reply.status(500).send({ error: 'internal', message: 'Something went wrong on the server' });
   });
 
-  const authenticate = async (request: FastifyRequest): Promise<Auth | null> => {
+  const authenticate = async (request: FastifyRequest, quiet: boolean): Promise<Auth | null> => {
     const header = request.headers.authorization;
     if (header) return header.startsWith('Bearer ') ? resolveApiKey(db, header.slice(7).trim(), now()) : null;
     const token = parseCookies(request.headers.cookie)[SESSION_COOKIE];
-    return token ? resolveSession(db, token, config, now()) : null;
+    return token ? resolveSession(db, token, config, now(), quiet) : null;
   };
   const routes = new Routes(app, authenticate);
   accountRoutes(routes, context);
@@ -126,6 +132,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   workflowRoutes(routes, context);
   await runRoutes(app, routes, context);
   resourceRoutes(routes, context);
+  summaryRoutes(routes, context);
   app.decorate('specs', routes.all);
 
   const document = openApi(routes.all);

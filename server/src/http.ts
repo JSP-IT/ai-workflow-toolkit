@@ -71,6 +71,8 @@ export interface RouteSpec<A extends Access = Access, P extends Shape | undefine
   multipart?: boolean;
   /** People only, not API keys. */
   peopleOnly?: boolean;
+  /** Does not keep the session alive. For what a page asks again and again by itself. */
+  quiet?: boolean;
   handler: (r: {
     params: Out<P>;
     query: Out<Q>;
@@ -91,9 +93,9 @@ export const Anything = z.record(z.string(), z.unknown());
 export class Routes {
   readonly all: RouteSpec[] = [];
   private readonly app: FastifyInstance;
-  private readonly authenticate: (r: FastifyRequest) => Promise<Auth | null>;
+  private readonly authenticate: (r: FastifyRequest, quiet: boolean) => Promise<Auth | null>;
 
-  constructor(app: FastifyInstance, authenticate: (r: FastifyRequest) => Promise<Auth | null>) {
+  constructor(app: FastifyInstance, authenticate: (r: FastifyRequest, quiet: boolean) => Promise<Auth | null>) {
     this.app = app;
     this.authenticate = authenticate;
   }
@@ -105,7 +107,7 @@ export class Routes {
       method: route.method,
       url: `${API}${route.path.replace(/\{(\w+)\}/g, ':$1')}`,
       handler: async (request, reply) => {
-        const auth = route.access === 'public' ? null : await this.authenticate(request);
+        const auth = route.access === 'public' ? null : await this.authenticate(request, route.quiet ?? false);
         authorize(route, auth);
         // Cookies come along with any request, so a change also needs a header that other sites cannot send.
         if (route.method !== 'GET' && auth?.kind !== 'key' && request.headers[CSRF_HEADER] !== CSRF_VALUE) throw new HttpError(403, 'csrf', `The header ${CSRF_HEADER} is missing`);

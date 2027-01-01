@@ -10,6 +10,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - *Human approval* can ask for a decision about each item of a list. Every item is approved or rejected by itself, with a comment
   and with corrections in the fields that the step allows. Codes, severities and sources stay as the workflow gave them.
   Workflows without `items` work as before. See [Deciding on items one by one](docs/workflow-format.md#deciding-on-items-one-by-one).
+- `GET /api/v1/summary` gives a few numbers for a common start page: approvals that wait for this person, runs that go on and
+  runs that failed, and for administrators the API keys that end. The setting `SUMMARY_ORIGIN` names the one address whose page
+  may read it. It is empty by default.
+- The tab of the settings is in the address, for example `/settings?tab=keys`.
 
 ## [0.2.0] - 2026-12-27
 

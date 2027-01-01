@@ -41,8 +41,8 @@ export async function endSsoSessions(db: Queryable, { sid, subject }: EndedSessi
   return rowCount ?? 0;
 }
 
-/** The person of a session. The account and the role are read on every request, so a change takes effect at once. */
-export async function resolveSession(db: Queryable, token: string, policy: SessionPolicy, now: Date): Promise<Auth | null> {
+/** The person of a session. The account and the role are read on every request, so a change takes effect at once. A quiet request does not count as use. */
+export async function resolveSession(db: Queryable, token: string, policy: SessionPolicy, now: Date, quiet = false): Promise<Auth | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const hash = sha256(token);
   const row = await one<{ id: string; email: string; name: string; platform_admin: boolean; disabled: boolean; org_id: string | null; role: Role | null; last_seen_at: Date; expires_at: Date }>(
@@ -58,7 +58,7 @@ export async function resolveSession(db: Queryable, token: string, policy: Sessi
     await db.query('DELETE FROM sessions WHERE token_hash = $1', [hash]);
     return null;
   }
-  if (idle > 60_000) await db.query('UPDATE sessions SET last_seen_at = $1 WHERE token_hash = $2', [now, hash]);
+  if (idle > 60_000 && !quiet) await db.query('UPDATE sessions SET last_seen_at = $1 WHERE token_hash = $2', [now, hash]);
   return { kind: 'user', userId: row.id, name: row.name, email: row.email, platformAdmin: row.platform_admin, orgId: row.org_id, role: row.role, token };
 }
 

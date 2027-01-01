@@ -128,6 +128,7 @@ cloud provider if you choose so. See [integrations.md](integrations.md).
 | `RETENTION_DAYS` | `90` | Unless the organisation has its own setting |
 | `SAMPLE_DATA` | – | `en` or `fi`, only for an empty database |
 | `PUBLIC_URL`, `OIDC_…`, `AUTH_LOCAL_LOGIN` | – | [Single sign-on](single-sign-on.md) |
+| `SUMMARY_ORIGIN` | – | The address of a common start page that may read [the summary](api.md#a-summary-for-a-common-start-page), such as `https://start.example.com` |
 | `OUTBOUND_DISABLED` | `false` | `true`: no outbound connections at all, except to the sign-in service of single sign-on |
 | `OUTBOUND_ALLOWED_HOSTS` | – | When set, only these hosts. `*.example.com` means the subdomains |
 | `OUTBOUND_PRIVATE_HOSTS` | – | Hosts that may have a private address and use plain HTTP. Separate with commas |

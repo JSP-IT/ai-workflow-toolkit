@@ -321,12 +321,16 @@ const security = (l: Locale): Template => {
 
 const quality = (l: Locale): Template => {
   const t = (en: string, f: string) => (l === 'fi' ? f : en);
+  const m = 'steps.measure';
+  // The author of the workflow chooses the severity by what the studio tells. Neither a model nor the step decides it.
+  const criteria = `map(filter(${m}.notMet, it.criterion != "max_regressed"), { severity: it.criterion == "critical_questions" ? "high" : "medium", code: it.metric == null ? "critical" : it.metric, title: ${t('"Acceptance criterion of search not met: "', '"Haun hyväksymisehto ei täyty: "')} + (it.metric ?? ${t('"critical questions"', '"kriittiset kysymykset"')}), detail: it.explanation })`;
+  const questions = `map(${m}.regressions, { severity: it.critical ? "high" : "medium", code: it.ref, title: ${t('"Search got worse in question "', '"Haku huononi kysymyksessä "')} + it.ref, detail: it.explanation })`;
   return {
     key: 'search-quality',
     name: t('Weekly check of search quality', 'Haun laadun viikkotarkistus'),
     description: t(
-      'Measures every Monday how well a RAG system finds the right sources, compares the result with the previous one and, when a person approves, sends what got worse to Security Audit Toolkit.',
-      'Mittaa joka maanantai, kuinka hyvin RAG-järjestelmä löytää oikeat lähteet, vertaa tulosta edelliseen ja lähettää huonontuneet kohdat ihmisen hyväksynnällä Tietoturvakatselmukseen.',
+      'Measures every Monday how well a RAG system finds the right sources, compares the result with the run that a person has approved as the baseline, lets a person decide on each thing that got worse and sends the approved ones to Security Audit Toolkit.',
+      'Mittaa joka maanantai, kuinka hyvin RAG-järjestelmä löytää oikeat lähteet, vertaa tulosta ajoon, jonka ihminen on hyväksynyt perustasoksi, antaa ihmisen päättää jokaisesta huonontuneesta kohdasta ja lähettää hyväksytyt Tietoturvakatselmukseen.',
     ),
     tags: [t('quality', 'laatu'), 'RAG'],
     needs: ['rag-quality', 'security-audit'],
@@ -335,28 +339,21 @@ const quality = (l: Locale): Template => {
       [],
       t('Start', 'Aloitus'),
       [
-        ['measure', 'quality.measure', t('Measure search quality', 'Mittaa haun laatu'), 1, 0, { language: l, label: t('Weekly check', 'Viikkotarkistus') }],
-        ['worse', 'flow.condition', t('Did something get worse?', 'Huononiko jokin?'), 2, 0, { condition: 'steps.measure.regressed > 0' }],
-        ['approve', 'human.approval', t('Should these be reported?', 'Ilmoitetaanko näistä?'), 3, -0.8, {
-          title: t('Search got worse in {{ steps.measure.regressed }} questions', 'Haku huononi {{ steps.measure.regressed }} kysymyksessä'),
-          instructions: t('Look at the comparison in RAG Quality Studio. If you approve, the list is sent to Security Audit Toolkit.', 'Katso vertailu RAG-laadunvarmistuksessa. Jos hyväksyt, luettelo lähetetään Tietoturvakatselmukseen.'),
-          data: {
-            worse: '{{ join(map(steps.measure.regressions, it.ref + ": " + it.explanation), "\\n") }}',
-            improved: '{{ steps.measure.improved }}',
-            errors: '{{ steps.measure.errors }}',
-            comparison: '{{ steps.measure.comparisonUrl }}',
-          },
-          labels: { worse: t('What got worse', 'Mikä huononi'), improved: t('Questions that got better', 'Parantuneita kysymyksiä'), errors: t('Questions that failed', 'Epäonnistuneita kysymyksiä'), comparison: t('Comparison', 'Vertailu') },
+        ['measure', 'quality.measure', t('Measure search quality', 'Mittaa haun laatu'), 1, 0, { compare: 'approved', language: l, label: t('Weekly check', 'Viikkotarkistus') }],
+        ['worse', 'flow.condition', t('Did something get worse?', 'Huononiko jokin?'), 2, 0, { condition: `${m}.verdict == "failed" || (${m}.verdict != "passed" && ${m}.regressed > 0)` }],
+        ['approve', 'human.approval', t('A person decides on each one', 'Ihminen päättää jokaisesta'), 3, -0.8, {
+          title: t(`Search quality got worse: {{ length(${m}.notMet) }} criteria not met, {{ ${m}.regressed ?? 0 }} questions worse`, `Haun laatu huononi: {{ length(${m}.notMet) }} ehtoa täyttymättä, {{ ${m}.regressed ?? 0 }} kysymystä huonompia`),
+          instructions: t(
+            'Look at the comparison with the approved baseline in RAG Quality Studio. What you approve is sent to Security Audit Toolkit as findings. If the change is wanted, reject these and approve the new run as the baseline in RAG Quality Studio.',
+            'Katso vertailu hyväksyttyyn perustasoon RAG-laadunvarmistuksessa. Hyväksymäsi kohdat lähetetään havaintoina Tietoturvakatselmukseen. Jos muutos on haluttu, hylkää nämä ja hyväksy uusi ajo perustasoksi RAG-laadunvarmistuksessa.',
+          ),
+          data: { improved: `{{ ${m}.improved }}`, errors: `{{ ${m}.errors }}`, run: `{{ ${m}.url }}`, comparison: `{{ ${m}.comparisonUrl }}` },
+          labels: { improved: t('Questions that got better', 'Parantuneita kysymyksiä'), errors: t('Questions that failed', 'Epäonnistuneita kysymyksiä'), run: t('The run', 'Ajo'), comparison: t('Comparison', 'Vertailu') },
+          items: `slice(concat(${criteria}, ${questions}), 0, 200)`,
+          itemFields: [{ name: 'title', label: t('Finding', 'Havainto') }, { name: 'detail', label: t('What got worse', 'Mikä huononi') }, { name: 'severity', label: t('Severity', 'Vakavuus') }, { name: 'code', label: t('Code', 'Koodi') }],
           role: 'operator',
         }],
-        ['send', 'findings.send', t('Send the findings', 'Lähetä havainnot'), 4, -0.8, {
-          title: t('Search quality got worse', 'Haun laatu huononi'),
-          // The author of the workflow chooses the severity. The step does not guess it.
-          findings: t(
-            'map(steps.measure.regressions, { severity: "medium", code: it.ref, title: "Search got worse in question " + it.ref, detail: it.explanation })',
-            'map(steps.measure.regressions, { severity: "medium", code: it.ref, title: "Haku huononi kysymyksessä " + it.ref, detail: it.explanation })',
-          ),
-        }],
+        ['send', 'findings.send', t('Send the findings', 'Lähetä havainnot'), 4, -0.8, { title: t('Search quality got worse', 'Haun laatu huononi'), findings: 'steps.approve.approvedItems' }],
         ['declined', 'notify', t('Tell about the rejection', 'Ilmoita hylkäyksestä'), 4, -1.8, { title: t('What got worse was not reported', 'Huonontuneita kohtia ei ilmoitettu'), message: '{{ steps.approve.comment }}', role: 'operator' }],
         ['failed', 'flow.condition', t('Did some questions fail?', 'Epäonnistuiko kysymyksiä?'), 3, 0.6, { condition: 'steps.measure.errors > 0' }],
         ['incomplete', 'notify', t('The result is incomplete', 'Tulos on vajaa'), 4, 0.2, {
@@ -365,8 +362,11 @@ const quality = (l: Locale): Template => {
           role: 'operator',
         }],
         ['fine', 'notify', t('Nothing got worse', 'Mikään ei huonontunut'), 4, 1.2, {
-          title: t('{{ steps.measure.compared ? "Search quality has not got worse" : "Search quality was measured for the first time" }}', '{{ steps.measure.compared ? "Haun laatu ei ole huonontunut" : "Haun laatu mitattiin ensimmäisen kerran" }}'),
-          message: '{{ steps.measure.url }}',
+          title: t(`{{ ${m}.compared ? "Search quality has not got worse" : "Search quality has no approved baseline yet" }}`, `{{ ${m}.compared ? "Haun laatu ei ole huonontunut" : "Haun laadulla ei ole vielä hyväksyttyä perustasoa" }}`),
+          message: t(
+            `{{ ${m}.compared ? "" : "Look at the run. If it is good, approve it as the baseline, so that the next ones are compared with it. " }}{{ ${m}.url }}`,
+            `{{ ${m}.compared ? "" : "Katso ajo. Jos se on hyvä, hyväksy se perustasoksi, niin seuraavia verrataan siihen. " }}{{ ${m}.url }}`,
+          ),
           role: 'operator',
         }],
       ],

@@ -2,7 +2,7 @@
   "format": "ai-workflow",
   "version": 1,
   "name": "Weekly check of search quality",
-  "description": "Measures every Monday how well a RAG system finds the right sources, compares the result with the previous one and, when a person approves, sends what got worse to Security Audit Toolkit.",
+  "description": "Measures every Monday how well a RAG system finds the right sources, compares the result with the run that a person has approved as the baseline, lets a person decide on each thing that got worse and sends the approved ones to Security Audit Toolkit.",
   "tags": [
     "quality",
     "RAG"
@@ -30,7 +30,7 @@
           "y": 140
         },
         "config": {
-          "compare": "previous",
+          "compare": "approved",
           "label": "Weekly check",
           "language": "en"
         }
@@ -44,35 +44,54 @@
           "y": 140
         },
         "config": {
-          "condition": "steps.measure.regressed > 0"
+          "condition": "steps.measure.verdict == \"failed\" || (steps.measure.verdict != \"passed\" && steps.measure.regressed > 0)"
         }
       },
       {
         "id": "approve",
         "type": "human.approval",
-        "name": "Should these be reported?",
+        "name": "A person decides on each one",
         "position": {
           "x": 780,
           "y": 36
         },
         "config": {
           "data": {
-            "worse": "{{ join(map(steps.measure.regressions, it.ref + \": \" + it.explanation), \"\\n\") }}",
             "improved": "{{ steps.measure.improved }}",
             "errors": "{{ steps.measure.errors }}",
+            "run": "{{ steps.measure.url }}",
             "comparison": "{{ steps.measure.comparisonUrl }}"
           },
           "editable": false,
           "role": "operator",
           "onTimeout": "reject",
-          "title": "Search got worse in {{ steps.measure.regressed }} questions",
-          "instructions": "Look at the comparison in RAG Quality Studio. If you approve, the list is sent to Security Audit Toolkit.",
+          "title": "Search quality got worse: {{ length(steps.measure.notMet) }} criteria not met, {{ steps.measure.regressed ?? 0 }} questions worse",
+          "instructions": "Look at the comparison with the approved baseline in RAG Quality Studio. What you approve is sent to Security Audit Toolkit as findings. If the change is wanted, reject these and approve the new run as the baseline in RAG Quality Studio.",
           "labels": {
-            "worse": "What got worse",
             "improved": "Questions that got better",
             "errors": "Questions that failed",
+            "run": "The run",
             "comparison": "Comparison"
-          }
+          },
+          "items": "slice(concat(map(filter(steps.measure.notMet, it.criterion != \"max_regressed\"), { severity: it.criterion == \"critical_questions\" ? \"high\" : \"medium\", code: it.metric == null ? \"critical\" : it.metric, title: \"Acceptance criterion of search not met: \" + (it.metric ?? \"critical questions\"), detail: it.explanation }), map(steps.measure.regressions, { severity: it.critical ? \"high\" : \"medium\", code: it.ref, title: \"Search got worse in question \" + it.ref, detail: it.explanation })), 0, 200)",
+          "itemFields": [
+            {
+              "name": "title",
+              "label": "Finding"
+            },
+            {
+              "name": "detail",
+              "label": "What got worse"
+            },
+            {
+              "name": "severity",
+              "label": "Severity"
+            },
+            {
+              "name": "code",
+              "label": "Code"
+            }
+          ]
         }
       },
       {
@@ -86,7 +105,7 @@
         "config": {
           "source": "AI Workflow Toolkit",
           "title": "Search quality got worse",
-          "findings": "map(steps.measure.regressions, { severity: \"medium\", code: it.ref, title: \"Search got worse in question \" + it.ref, detail: it.explanation })"
+          "findings": "steps.approve.approvedItems"
         }
       },
       {
@@ -139,8 +158,8 @@
         },
         "config": {
           "role": "operator",
-          "title": "{{ steps.measure.compared ? \"Search quality has not got worse\" : \"Search quality was measured for the first time\" }}",
-          "message": "{{ steps.measure.url }}"
+          "title": "{{ steps.measure.compared ? \"Search quality has not got worse\" : \"Search quality has no approved baseline yet\" }}",
+          "message": "{{ steps.measure.compared ? \"\" : \"Look at the run. If it is good, approve it as the baseline, so that the next ones are compared with it. \" }}{{ steps.measure.url }}"
         }
       }
     ],

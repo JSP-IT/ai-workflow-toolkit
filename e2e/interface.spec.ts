@@ -49,6 +49,65 @@ test('every page is free of faults that axe finds, in light and in dark', async 
   }
 });
 
+test('a person decides on the items of an approval one by one, and what was asked stays beside the decisions', async ({ page }) => {
+  await signIn(page);
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`${app.url}/api/v1${path}`, { headers: HEADERS, data });
+    expect(res.ok(), await res.text()).toBe(true);
+    return res.json();
+  };
+  const at = (x: number) => ({ x, y: 0 });
+  const workflow = await post('/workflows', { name: 'Proposals', definition: {
+    nodes: [
+      { id: 'start', type: 'start', name: 'Start', position: at(0), config: { inputs: [{ name: 'list', label: 'List', type: 'json', required: true }] } },
+      { id: 'ask', type: 'human.approval', name: 'Decide', position: at(260), config: {
+        title: 'Proposals of the assessment', instructions: 'Correct and approve the ones that fit.', data: { assessment: 'Yearly review' }, labels: { assessment: 'Assessment' }, editable: false, role: 'operator', onTimeout: 'reject',
+        items: 'input.list', itemTitle: 'title', itemFields: [{ name: 'code', label: 'Code' }, { name: 'severity', label: 'Severity' }, { name: 'title', label: 'Action', editable: true }, { name: 'plan', label: 'Plan', editable: true }],
+      } },
+      { id: 'end', type: 'flow.output', name: 'Result', position: at(520), config: { values: { approved: '{{ steps.ask.approvedItems }}' } } },
+    ],
+    edges: [{ id: 'a', source: 'start', output: 'out', target: 'ask' }, { id: 'b', source: 'ask', output: 'approved', target: 'end' }], variables: [],
+  } });
+  await post(`/workflows/${workflow.id}/publish`, {});
+  const list = [
+    { code: 'MFA-2', severity: 'high', title: 'Turn on two-step sign-in', plan: 'Start with the administrators and go on to everybody within a month. Every remote service has to ask for it, also the old one that only two people use.' },
+    { code: 'BCK-1', severity: 'medium', title: 'Try a restore', plan: 'Every quarter.' },
+    { code: 'LOG-4', severity: 'low', title: 'Keep the logs longer', plan: 'A year.' },
+  ];
+  const run = await post(`/workflows/${workflow.id}/runs`, { input: { list } });
+  await expect.poll(async () => (await get(page, `/runs/${run.id}`)).status).toBe('waiting');
+  const approval = (await get(page, '/approvals')).items.find((a: { runId: string }) => a.runId === run.id);
+  for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(app.url);
+    await page.evaluate((v) => localStorage.setItem('awt.theme', v), theme);
+    await page.goto(`${app.url}/approvals/${approval.id}`);
+    await settled(page);
+    await page.getByRole('button', { name: 'Approve', exact: true }).first().click();
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes[0]!.target.join(' ')}`), theme).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width} wide`).toBeLessThanOrEqual(0);
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/items-${theme}.png`, fullPage: true });
+  }
+  const item = (name: string) => page.getByRole('listitem', { name });
+  const save = page.getByRole('button', { name: 'Save the decisions' });
+  await expect(save).toBeDisabled();
+  await item('1. Turn on two-step sign-in').getByLabel('Action').fill('Turn on two-step sign-in everywhere');
+  await item('2. Try a restore').getByRole('button', { name: 'Reject' }).click();
+  await item('2. Try a restore').getByLabel('Comment on item 2').fill('Done last week');
+  await page.getByRole('button', { name: 'Approve the rest' }).click();
+  await expect(page.getByText('Decided 3 of 3. To be approved: 2.')).toBeVisible();
+  await save.click();
+  await expect.poll(async () => (await get(page, `/runs/${run.id}`)).status).toBe('succeeded');
+  expect((await get(page, `/runs/${run.id}`)).output.approved).toEqual([{ ...list[0], title: 'Turn on two-step sign-in everywhere' }, list[2]]);
+  await page.goto(`${app.url}/approvals/${approval.id}`);
+  const first = item('1. Turn on two-step sign-in everywhere');
+  await expect(first.getByText('Before the correction')).toBeVisible();
+  await expect(first.getByText('Turn on two-step sign-in', { exact: true })).toBeVisible();
+  await expect(item('2. Try a restore').getByText('Done last week')).toBeVisible();
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/items-decided.png`, fullPage: true });
+});
+
 test('the text of every step can be read on the canvas, also of steps that were skipped or have not started', async ({ page }) => {
   await signIn(page);
   const approval = (await get(page, '/approvals')).items.find((a: { editable: boolean }) => a.editable);

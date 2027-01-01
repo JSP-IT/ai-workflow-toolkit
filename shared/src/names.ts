@@ -20,6 +20,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   connection: t('Connection', 'Yhteys'),
   count: t('Number', 'Määrä'),
   createdAt: t('Made', 'Tehty'),
+  criterion: t('Criterion', 'Ehto'),
   critical: t('Critical', 'Kriittinen'),
   data: t('Data', 'Tiedot'),
   date: t('Date', 'Päivä'),
@@ -42,9 +43,11 @@ const WORDS: Readonly<Record<string, Text>> = {
   info: t('For information', 'Tiedoksi'),
   items: t('For each item', 'Kohteittain'),
   label: t('Name', 'Nimi'),
+  limit: t('Limit', 'Raja'),
   low: t('Low', 'Matala'),
   medium: t('Medium', 'Keskitaso'),
   message: t('Message', 'Viesti'),
+  metric: t('Figure', 'Tunnusluku'),
   method: t('Method', 'Metodi'),
   name: t('Name', 'Nimi'),
   owner: t('Responsible', 'Vastuuhenkilö'),
@@ -70,6 +73,7 @@ const WORDS: Readonly<Record<string, Text>> = {
   tool: t('Tool', 'Työkalu'),
   turns: t('Turns', 'Kierroksia'),
   url: t('Address', 'Osoite'),
+  value: t('Value', 'Arvo'),
   waitedUntil: t('Waited until', 'Odotti saakka'),
 };
 

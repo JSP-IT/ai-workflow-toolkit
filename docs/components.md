@@ -463,12 +463,12 @@ Reaches something outside the application, so a dry run only shows what it would
 | `connectionId` | Connection | connection | required |
 | `datasetId` | Id of the dataset | template | required |
 | `endpointId` | Id of the endpoint | template | required |
-| `compare` | Compare with | select | one of `previous`, `run`, `none`; default `previous` |
+| `compare` | Compare with | select | one of `previous`, `approved`, `run`, `none`; default `previous` |
 | `baselineRunId` | Id of the run to compare with | template | required; only when `compare` is `run` |
 | `label` | Label of the run | template | default `AI Workflow Toolkit` |
 | `language` | Language of the explanations | select | one of `en`, `fi`; default `en` |
 
-Gives: `runId` (Id of the run), `url` (Address of the run), `questions` (Number of questions), `errors` (Questions that failed), `metrics` (Figures of the run), `compared` (Compared with an earlier run), `regressed` (Questions that got worse), `improved` (Questions that got better), `mixed` (Better in one way and worse in another), `unchanged` (Questions as before), `notCompared` (Questions that only one of the runs has), `regressions` (List of the questions that got worse), `baseline` (The run compared with), `comparisonUrl` (Address of the comparison).
+Gives: `runId` (Id of the run), `url` (Address of the run), `questions` (Number of questions), `errors` (Questions that failed), `metrics` (Figures of the run), `verdict` (Verdict by the acceptance criteria: passed, failed or not_judged), `verdictReason` (Why there is no verdict), `notMet` (Criteria that were not met), `compared` (Compared with an earlier run), `regressed` (Questions that got worse), `improved` (Questions that got better), `mixed` (Better in one way and worse in another), `unchanged` (Questions as before), `notCompared` (Questions that only one of the runs has), `regressions` (List of the questions that got worse), `baseline` (The run compared with), `comparisonUrl` (Address of the comparison).
 
 ### Use an MCP tool
 

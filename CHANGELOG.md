@@ -15,6 +15,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   may read it. It is empty by default.
 - A template for critical risks: a signed message from Security Audit Toolkit starts it, the AI proposes actions from the
   guidelines, a person decides on each one, and the approved ones go back as one finding. The risk itself is not changed.
+- *Measure search quality* can compare with the run that a person has approved as the baseline in RAG Quality Studio, and tells
+  the verdict by the acceptance criteria of the studio and the criteria that were not met. The template *Weekly check of search
+  quality* uses them, and a person decides on each thing that got worse.
 - The tab of the settings is in the address, for example `/settings?tab=keys`.
 
 ## [0.2.0] - 2026-12-27

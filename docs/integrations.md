@@ -112,18 +112,22 @@ studio asks the questions and calculates the figures. This application decides w
 2. Here an administrator makes a connection of the kind *RAG Quality Studio* with its address, without `/api/v1`, and the
    token. *Try* tells whether the token is valid, whether it may start runs, and when it expires.
 3. Give the step the ids of the dataset and of the endpoint. They are at the end of the addresses of their pages.
-4. Choose what to compare with: the previous finished run of the same dataset and endpoint, a given run of the same dataset,
-   or nothing.
+4. Choose what to compare with: the previous finished run of the same dataset and endpoint, the run that a person has approved
+   there as the baseline, a given run of the same dataset, or nothing. With the previous run a slow decline can stay unseen, as
+   every run is only a little worse than the one before it. With the approved baseline it cannot.
 
 | Result | |
 | --- | --- |
 | `runId`, `url` | The run and its page. The page begins with the address of the connection |
 | `questions`, `errors` | How many questions there were, and how many got no answer because of an error |
 | `metrics` | The figures as the studio gives them, for example `metrics.retrieval.mrr` |
+| `verdict` | `passed`, `failed` or `not_judged`: what the studio decided by the acceptance criteria that people have set there |
+| `verdictReason` | Why there is no verdict, for example `no_criteria` or `no_baseline` |
+| `notMet` | The criteria that were not met: `criterion`, `metric`, `limit`, `value` and `explanation` |
 | `compared` | false when there was nothing to compare with, as on the first time |
 | `regressed`, `improved`, `mixed`, `unchanged` | Numbers of questions. null when nothing was compared |
 | `notCompared` | Questions that only one of the runs has |
-| `regressions` | The questions that got worse: `ref`, `reasons` and `explanation` |
+| `regressions` | The questions that got worse: `ref`, `critical`, `reasons` and `explanation` |
 | `baseline`, `comparisonUrl` | The run compared with, and the page of the comparison |
 
 `reasons` has the codes of the studio, such as `rr_down` or `recall_down@5`, and `explanation` the same in words, in English or
@@ -139,8 +143,15 @@ the expression.
 map(steps.measure.regressions, { severity: "medium", code: it.ref, title: "Search got worse in question " + it.ref, detail: it.explanation })
 ```
 
-The template *Weekly check of search quality* does all this: it measures every Monday, asks a person when something got
-worse, and sends the list after the approval. Choose the two connections and give the two ids before you publish it.
+The verdict is always about the approved baseline of the studio, also when the step compares with something else. It tells
+whether the figures met the criteria. It does not prove that the answers are right. Only people can approve a baseline: a
+program with a token cannot, and neither can this application.
+
+The template *Weekly check of search quality* does all this: it measures every Monday and compares with the approved baseline.
+When a criterion is not met, or when there are no criteria and some question got worse, a person decides on each of them, and
+the approved ones go to Security Audit Toolkit. A critical question gives a finding of the severity high and the others medium;
+change that in the step that asks. Choose the two connections and give the two ids before you publish it. Workflows that you
+made from the earlier template go on as they are.
 
 - The run to compare with is chosen before the new one is started, and the choice is kept if the step has to be tried again.
 - The key of the step is sent as `Idempotency-Key`. After a restart of this server the step finds the run that it started. The
@@ -150,6 +161,8 @@ worse, and sends the list after the approval. Choose the two connections and giv
 - When the time limit of the step ends or the workflow is cancelled, the run is cancelled in the studio. The limit is 30
   minutes unless you change it, and at most an hour.
 - With *A person must allow every change* the step asks before it starts a run.
+- Criteria and approved baselines need a version of RAG Quality Studio after 0.2.0. With an older one the other choices work, and
+  `verdict` is `not_judged`.
 - A dry run starts nothing. Evaluation of answers with a language model is not available through this step.
 
 > Tried with the real studio and its demonstration data: the comparison, tokens of two levels, a wrong and a revoked token,

@@ -94,13 +94,19 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     const [trigger] = (await o.editor('GET', `/workflows/${made.id}/triggers`)).body;
     expect(trigger).toMatchObject({ kind: 'schedule', name: template.schedule!.name, config: { cron: '0 6 * * 1', timeZone: 'Europe/Helsinki' }, enabled: true });
 
-    const reason = { ref: 'q-1', kind: 'answerable', status: 'regressed', reasons: ['rr_down'], baseline: { firstRelevantRank: 1 }, candidate: { firstRelevantRank: 3 } };
-    let [regressed, errors, earlier] = [1, 0, true];
+    const worse = (ref: string, critical: boolean) => ({ questionId: `id-${ref}`, ref, critical, kind: 'answerable', status: 'regressed', reasons: ['rr_down'], baseline: { firstRelevantRank: 1 }, candidate: { firstRelevantRank: 3 } });
+    const notMet = { result: 'not_met', runValue: 0.7, baselineValue: null, questionIds: [] };
+    const failed = { status: 'failed', reason: null, reasons: [
+      { ...notMet, criterion: 'minimum', metric: 'mrr', limit: 0.8, value: 0.7 },
+      { ...notMet, criterion: 'max_regressed', metric: null, limit: 1, value: 2 },
+      { ...notMet, criterion: 'critical_questions', metric: null, limit: 0, value: 1, questionIds: ['id-q-2'] },
+    ] };
+    let [regressed, errors, approved, verdict] = [2, 0, true, failed as object];
     const systems = await outside((r) => {
-      const done = (id: string) => ({ id, datasetId: 'd1', endpointId: 'e1', label: '', status: 'completed', createdAt: '2026-12-21T06:00:00.000Z', error: null, summary: { questionCount: 10, errors } });
+      const now = { id: 'now', datasetId: 'd1', endpointId: 'e1', label: '', status: 'completed', createdAt: '2026-12-21T06:00:00.000Z', error: null, summary: { questionCount: 10, errors }, verdict };
       if (r.path === '/api/v1/ingest') return { id: 'import-1' };
-      if (r.path.startsWith('/api/v1/comparisons')) return { counts: { regressed, improved: 2 }, questions: regressed ? [reason] : [] };
-      return r.path.startsWith('/api/v1/runs?') ? { items: earlier ? [done('before')] : [], nextCursor: null } : done('now');
+      if (r.path.startsWith('/api/v1/comparisons')) return { counts: { regressed, improved: 2 }, questions: regressed ? [worse('q-1', false), worse('q-2', true)] : [] };
+      return r.path.startsWith('/api/v1/baselines?') ? { items: approved ? [{ runId: 'before', runLabel: '', runCreatedAt: '', current: true }] : [] } : now;
     });
     const connect = async (kind: string) => (await o.admin('POST', '/connections', { name: `${kind} ${language}`, kind, config: { baseUrl: systems.url }, secret: 'token' })).body.id as string;
     const [studio, audit] = [await connect('rag-quality'), await connect('security-audit')];
@@ -116,13 +122,20 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     expect(systems.received.some((r) => r.path === '/api/v1/ingest')).toBe(false);
     const { id } = (await o.operator('GET', '/approvals')).body.items.find((a: { runId: string }) => a.runId === waiting.id);
     const approval = (await o.operator('GET', `/approvals/${id}`)).body;
-    expect(approval).toMatchObject({ title: language === 'fi' ? 'Haku huononi 1 kysymyksessä' : 'Search got worse in 1 questions', data: { worse: expect.stringMatching(/^q-1: .+3.+1/), improved: 2 } });
-    await o.operator('POST', `/approvals/${id}/decide`, { decision: 'approved' });
+    expect(approval).toMatchObject({ title: language === 'fi' ? 'Haun laatu huononi: 3 ehtoa täyttymättä, 2 kysymystä huonompia' : 'Search quality got worse: 3 criteria not met, 2 questions worse', data: { improved: 2 } });
+    // The criterion about the number of questions is not repeated, as the questions themselves are there. A critical one is more severe.
+    expect(approval.items.map((x: { data: object }) => x.data)).toMatchObject([
+      { severity: 'medium', code: 'mrr', detail: expect.stringMatching(/^MRR: 0[.,]700/) },
+      { severity: 'high', code: 'critical', detail: expect.stringContaining('(q-2)') },
+      { severity: 'medium', code: 'q-1', detail: expect.stringMatching(/3.+1/) },
+      { severity: 'high', code: 'q-2' },
+    ]);
+    expect((await o.operator('POST', `/approvals/${id}/decide`, { decision: 'approved', items: [0, 1, 2, 3].map((index) => ({ index, decision: index === 2 ? 'rejected' : 'approved' })) })).status).toBe(200);
     await w.drain();
     const run = await show(o, waiting.id);
     expect(run.status, JSON.stringify(run.error)).toBe('succeeded');
     expect(rawNames(run)).toEqual([]);
-    expect(step(run, 'send')).toMatchObject({ input: { findings: [{ severity: 'medium', code: 'q-1' }] }, output: { count: 1 } });
+    expect(step(run, 'send')).toMatchObject({ input: { findings: [{ code: 'mrr' }, { code: 'critical' }, { code: 'q-2' }] }, output: { count: 3 } });
 
     const refused = await go();
     const second = (await o.operator('GET', '/approvals')).body.items.find((a: { runId: string }) => a.runId === refused.id);
@@ -131,12 +144,17 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     expect(statuses(await show(o, refused.id))).toMatchObject({ declined: 'succeeded', send: 'skipped' });
     expect(systems.received.filter((r) => r.path === '/api/v1/ingest')).toHaveLength(1);
 
+    // Without criteria every question that got worse is asked about. What the criteria allow is not.
+    verdict = { status: 'not_judged', reason: 'no_criteria', reasons: [] };
+    expect((await go()).status).toBe('waiting');
+    verdict = { status: 'passed', reason: null, reasons: [] };
+    expect(statuses(await go())).toMatchObject({ fine: 'succeeded', approve: 'skipped' });
     [regressed, errors] = [0, 4];
     expect(statuses(await go())).toMatchObject({ incomplete: 'succeeded', fine: 'skipped', send: 'skipped' });
-    [errors, earlier] = [0, false];
+    [errors, approved] = [0, false];
     expect(statuses(await go())).toMatchObject({ incomplete: 'skipped', fine: 'succeeded', send: 'skipped' });
     const titles = (await o.operator('GET', '/notifications')).body.items.map((x: { title: string }) => x.title);
-    expect(titles).toEqual(expect.arrayContaining(language === 'fi' ? ['Haun laatu: 4 / 10 kysymystä epäonnistui', 'Haun laatu mitattiin ensimmäisen kerran'] : ['Search quality: 4 of 10 questions failed', 'Search quality was measured for the first time']));
+    expect(titles).toEqual(expect.arrayContaining(language === 'fi' ? ['Haun laatu: 4 / 10 kysymystä epäonnistui', 'Haun laatu ei ole huonontunut', 'Haun laadulla ei ole vielä hyväksyttyä perustasoa'] : ['Search quality: 4 of 10 questions failed', 'Search quality has not got worse', 'Search quality has no approved baseline yet']));
   });
 
   it('critical-risk proposes actions, a person decides on each one, and the approved ones go back as one finding', async () => {

@@ -706,6 +706,7 @@ export const NODE_TYPES: readonly NodeType[] = [
         default: 'previous',
         options: [
           { value: 'previous', label: t('The previous finished run of the same dataset and endpoint', 'Saman aineiston ja päätepisteen edelliseen valmiiseen ajoon') },
+          { value: 'approved', label: t('The run that a person has approved as the baseline', 'Ajoon, jonka ihminen on hyväksynyt perustasoksi') },
           { value: 'run', label: t('A given run', 'Annettuun ajoon') },
           { value: 'none', label: t('Nothing', 'Ei mihinkään') },
         ],
@@ -721,6 +722,9 @@ export const NODE_TYPES: readonly NodeType[] = [
       { key: 'questions', label: t('Number of questions', 'Kysymysten määrä') },
       { key: 'errors', label: t('Questions that failed', 'Epäonnistuneet kysymykset') },
       { key: 'metrics', label: t('Figures of the run', 'Ajon tunnusluvut') },
+      { key: 'verdict', label: t('Verdict by the acceptance criteria: passed, failed or not_judged', 'Arvio hyväksymisehdoilla: passed, failed tai not_judged') },
+      { key: 'verdictReason', label: t('Why there is no verdict', 'Miksi arviota ei ole') },
+      { key: 'notMet', label: t('Criteria that were not met', 'Täyttymättä jääneet ehdot') },
       { key: 'compared', label: t('Compared with an earlier run', 'Verrattu aiempaan ajoon') },
       { key: 'regressed', label: t('Questions that got worse', 'Huonontuneet kysymykset') },
       { key: 'improved', label: t('Questions that got better', 'Parantuneet kysymykset') },

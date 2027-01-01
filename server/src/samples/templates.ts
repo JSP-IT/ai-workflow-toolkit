@@ -377,4 +377,77 @@ const quality = (l: Locale): Template => {
   };
 };
 
-export const TEMPLATES: ((l: Locale) => Template)[] = [invoice, inquiry, summaries, quotation, security, quality];
+const criticalRisk = (l: Locale): Template => {
+  const t = (en: string, f: string) => (l === 'fi' ? f : en);
+  const risk = 'input.event.risk';
+  // One proposed action is on each line.
+  const lines = 'filter(split(steps.propose.text, "\\n"), length(trim(it)) > 3)';
+  const row = 'trim(it)';
+  // A model may begin a line with a dash or a number, although it was asked not to.
+  const clean = `trim(contains(["-", "*", "•"], slice(${row}, 0, 1)) ? slice(${row}, 1) : contains([".", ")"], slice(${row}, 1, 2)) ? slice(${row}, 2) : ${row})`;
+  return {
+    key: 'critical-risk',
+    name: t('Actions for a critical risk', 'Kriittisen riskin toimenpiteet'),
+    description: t(
+      'Starts when Security Audit Toolkit tells about a critical risk. Finds the guideline, proposes actions, lets a person decide on each one and sends the approved ones back as one finding. It changes nothing in the risk.',
+      'Käynnistyy, kun Tietoturvakatselmus kertoo kriittisestä riskistä. Etsii ohjeen, ehdottaa toimenpiteitä, antaa ihmisen päättää jokaisesta ja lähettää hyväksytyt takaisin yhtenä havaintona. Itse riskiin ei muuteta mitään.',
+    ),
+    tags: [t('security', 'tietoturva'), t('risks', 'riskit')],
+    needs: ['security-audit'],
+    definition: build(
+      [{ name: 'event', label: t('Message from Security Audit Toolkit', 'Viesti Tietoturvakatselmuksesta'), type: 'json', required: true }],
+      t('A risk becomes critical', 'Riskistä tulee kriittinen'),
+      [
+        // Another event, and a risk that is no longer open, start nothing.
+        ['critical', 'flow.condition', t('Is it an open critical risk?', 'Onko avoin kriittinen riski?'), 1, 0, { condition: `input.event.event == "risk.critical" && ${risk}.severity == "critical" && !contains(["closed", "accepted"], ${risk}.status)` }],
+        ['guideline', 'ai.rag', t('Find the guideline', 'Etsi ohje'), 2, -0.6, { question: `{{ ${risk}.title }}. {{ ${risk}.category }}`, topK: 2 }],
+        ['propose', 'ai.generate', t('Propose actions', 'Ehdota toimenpiteitä'), 3, -0.6, {
+          system: t(
+            'You help a small company to correct a serious risk in its information security. Write three to five actions in English, the most urgent first. Write each action on a line of its own, as one short sentence that tells what to do. Write no introduction, no numbers and no headings. Follow the guideline of the company when it fits. Do not invent people, products or dates, and do not say how serious the risk is.',
+            'Autat pientä yritystä korjaamaan vakavan tietoturvariskin. Kirjoita suomeksi kolmesta viiteen toimenpidettä, kiireisin ensin. Kirjoita jokainen omalle rivilleen yhtenä lyhyenä virkkeenä, joka kertoo, mitä pitää tehdä. Älä kirjoita johdantoa, numeroita tai otsikoita. Noudata yrityksen ohjetta, kun se sopii. Älä keksi henkilöitä, tuotteita tai päiviä äläkä kerro, kuinka vakava riski on.',
+          ),
+          prompt: t(
+            `The risk: {{ ${risk}.title }}\nThe category: {{ ${risk}.category }}\n\nThe guideline of the company:\n{{ steps.guideline.context }}`,
+            `Riski: {{ ${risk}.title }}\nLuokka: {{ ${risk}.category }}\n\nYrityksen ohje:\n{{ steps.guideline.context }}`,
+          ),
+          maxTokens: 400,
+        }, { maxAttempts: 3, backoffSeconds: 10, timeoutSeconds: 900 }],
+        ['any', 'flow.condition', t('Were there proposals?', 'Tuliko ehdotuksia?'), 4, -0.6, { condition: `length(${lines}) > 0` }],
+        ['approve', 'human.approval', t('A person decides on each action', 'Ihminen päättää jokaisesta'), 5, -1, {
+          title: t(`Critical risk {{ ${risk}.number }}: {{ ${risk}.title }}`, `Kriittinen riski {{ ${risk}.number }}: {{ ${risk}.title }}`),
+          instructions: t(
+            'The AI has proposed these actions from the guideline. Correct and approve the ones that fit. They go to the audit application as one finding, where a person decides what is done. The risk itself does not change.',
+            'Tekoäly on ehdottanut näitä toimenpiteitä ohjeen perusteella. Korjaa ja hyväksy ne, jotka sopivat. Ne menevät katselmussovellukseen yhtenä havaintona, ja ihminen päättää siellä, mitä tehdään. Itse riski ei muutu.',
+          ),
+          data: { category: `{{ ${risk}.category }}`, score: `{{ ${risk}.score }}`, due: `{{ ${risk}.dueOn }}`, guideline: '{{ steps.guideline.context }}' },
+          labels: { category: t('Category', 'Luokka'), score: t('Risk score', 'Riskiluku'), due: t('To be corrected by', 'Korjattava viimeistään'), guideline: t('Guideline and its source', 'Ohje ja sen lähde') },
+          items: `map(slice(${lines}, 0, 10), { code: ${risk}.number + "." + (index + 1), title: ${clean} })`,
+          itemFields: [{ name: 'title', label: t('Action', 'Toimenpide'), editable: true }, { name: 'code', label: t('Code', 'Koodi') }],
+          role: 'operator',
+        }],
+        ['send', 'findings.send', t('Send the approved actions', 'Lähetä hyväksytyt toimenpiteet'), 6, -1.4, {
+          title: t(`Approved actions for risk {{ ${risk}.number }}`, `Hyväksytyt toimenpiteet riskiin {{ ${risk}.number }}`),
+          // The finding is a recommendation and not a new critical risk, so it can never start this workflow again. Who made the workflow chose the severity, not the model.
+          findings: `[{ severity: "medium", code: "${t('RISK', 'RISKI')}-" + ${risk}.number, title: ${t('"Approved actions: "', '"Hyväksytyt toimenpiteet: "')} + ${risk}.title, detail: join(map(steps.approve.approvedItems, "- " + it.title), "\\n") }]`,
+        }],
+        ['sent', 'flow.output', t('Sent', 'Lähetetty'), 7, -1.4, { values: { actions: '{{ length(steps.approve.approvedItems) }}', importId: '{{ steps.send.importId }}' }, labels: { actions: t('Approved actions', 'Hyväksyttyjä toimenpiteitä'), importId: t('Import in the audit application', 'Tuonti katselmussovelluksessa') } }],
+        ['declined', 'notify', t('Tell about the rejection', 'Ilmoita hylkäyksestä'), 6, -0.2, { title: t(`No action was approved for risk {{ ${risk}.number }}`, `Riskiin {{ ${risk}.number }} ei hyväksytty toimenpiteitä`), message: '{{ steps.approve.comment }}', role: 'operator' }],
+        ['nothing', 'notify', t('Ask a person to plan', 'Pyydä ihmistä suunnittelemaan'), 5, 0.6, { title: t(`Plan the actions for risk {{ ${risk}.number }} yourself`, `Suunnittele riskin {{ ${risk}.number }} toimenpiteet itse`), message: t('The AI gave no proposal.', 'Tekoäly ei antanut ehdotusta.'), role: 'operator' }],
+        ['other', 'flow.output', t('Nothing to do', 'Ei tehtävää'), 2, 0.8, { values: { result: t('The message was not about an open critical risk.', 'Viesti ei koskenut avointa kriittistä riskiä.') }, labels: { result: t('Result', 'Tulos') } }],
+      ],
+      [
+        ['start', 'critical'], ['critical', 'guideline', 'true'], ['critical', 'other', 'false'], ['guideline', 'propose'], ['propose', 'any'], ['any', 'approve', 'true'], ['any', 'nothing', 'false'],
+        ['approve', 'send', 'approved'], ['approve', 'declined', 'rejected'], ['send', 'sent'],
+      ],
+    ),
+    sampleInput: {
+      event: {
+        format: 'security-audit-event', version: 1, event: 'risk.critical', id: '019ad91c-6d0a-7c3e-9a53-6f3c1d0c7b11', occurredAt: '2026-12-01T09:00:00Z',
+        risk: { number: 12, title: t('The database cannot be restored', 'Tietokantaa ei saa palautettua'), category: t('Backups and recovery', 'Varmuuskopiot ja palautus'), likelihood: 5, impact: 5, score: 25, severity: 'critical', status: 'open', dueOn: '2026-12-31' },
+      },
+    },
+    sampleFiles: [],
+  };
+};
+
+export const TEMPLATES: ((l: Locale) => Template)[] = [invoice, inquiry, summaries, quotation, security, quality, criticalRisk];

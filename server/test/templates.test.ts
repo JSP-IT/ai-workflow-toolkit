@@ -138,4 +138,52 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
     const titles = (await o.operator('GET', '/notifications')).body.items.map((x: { title: string }) => x.title);
     expect(titles).toEqual(expect.arrayContaining(language === 'fi' ? ['Haun laatu: 4 / 10 kysymystä epäonnistui', 'Haun laatu mitattiin ensimmäisen kerran'] : ['Search quality: 4 of 10 questions failed', 'Search quality was measured for the first time']));
   });
+
+  it('critical-risk proposes actions, a person decides on each one, and the approved ones go back as one finding', async () => {
+    const template = TEMPLATES.map((t) => t(language)).find((t) => t.key === 'critical-risk')!;
+    expect(validateDefinition(template.definition).map((i) => `${i.nodeId} ${i.field}`).sort()).toEqual(['guideline collectionId', 'send connectionId']);
+    const made = (await o.editor('POST', '/templates/critical-risk/use', { language })).body;
+    const system = await outside(() => ({ id: 'import-2' }));
+    const audit = (await o.admin('POST', '/connections', { name: `audit ${language}`, kind: 'security-audit', config: { baseUrl: system.url }, secret: 'token' })).body.id as string;
+    const collection = (await o.editor('POST', '/collections', { name: `Guidelines ${language}` })).body.id as string;
+    await o.editor('POST', `/collections/${collection}/sources`, { source: 'guide.md', text: language === 'fi' ? 'Tietokannan palautus kokeillaan neljännesvuosittain.' : 'The restore of a database is tried every quarter.' });
+    const definition = structuredClone(made.draft) as typeof template.definition;
+    definition.nodes.find((x) => x.id === 'guideline')!.config.collectionId = collection;
+    definition.nodes.find((x) => x.id === 'send')!.config.connectionId = audit;
+    expect((await o.editor('PUT', `/workflows/${made.id}/draft`, { definition, revision: made.revision })).status).toBe(200);
+    expect((await o.editor('POST', `/workflows/${made.id}/publish`, {})).status).toBe(200);
+    const event = template.sampleInput.event as { event: string; risk: object };
+    const go = async (e: object = event) => {
+      const run = await runNow(w, o, made.id as string, { event: e });
+      const row = (await o.operator('GET', '/approvals')).body.items.find((a: { runId: string }) => a.runId === run.id);
+      return { run, approval: row && (await o.operator('GET', `/approvals/${row.id}`)).body };
+    };
+
+    const { run, approval } = await go();
+    expect(run.status, JSON.stringify(run.error)).toBe('waiting');
+    expect(approval).toMatchObject({ title: expect.stringContaining('12'), data: { score: 25, due: '2026-12-31', guideline: expect.stringContaining('[guide.md#1]') } });
+    expect(approval.items.length).toBeGreaterThan(2);
+    expect(approval.items[0].data.code).toBe('12.1');
+    const items = approval.items.map((i: { index: number }) => ({ index: i.index, decision: i.index < 2 ? 'approved' : 'rejected', ...(i.index === 0 ? { data: { title: 'Try a restore today' } } : {}) }));
+    expect((await o.operator('POST', `/approvals/${approval.id}/decide`, { decision: 'approved', items })).status).toBe(200);
+    await w.drain();
+    const done = await show(o, run.id);
+    expect(done.status, JSON.stringify(done.error)).toBe('succeeded');
+    // The names inside the message belong to the sender.
+    expect(rawNames(done).filter((n) => !/: event\./.test(n))).toEqual([]);
+    expect(done.output).toEqual({ actions: 2, importId: 'import-2' });
+    // One finding, which is not critical: what comes back never starts the workflow again.
+    const sent = step(done, 'send').input.findings;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ severity: 'medium', code: language === 'fi' ? 'RISKI-12' : 'RISK-12', detail: `- Try a restore today\n- ${approval.items[1].data.title}` });
+
+    const refused = await go();
+    await o.operator('POST', `/approvals/${refused.approval.id}/decide`, { decision: 'rejected', comment: 'Known' });
+    await w.drain();
+    expect(statuses(await show(o, refused.run.id))).toMatchObject({ declined: 'succeeded', send: 'skipped' });
+    for (const other of [{ ...event, event: 'assessment.completed' }, { ...event, risk: { ...event.risk, severity: 'high' } }, { ...event, risk: { ...event.risk, status: 'closed' } }, {}]) {
+      expect(statuses((await go(other)).run), JSON.stringify(other)).toMatchObject({ other: 'succeeded', guideline: 'skipped' });
+    }
+    expect(system.received.filter((r) => r.path === '/api/v1/ingest')).toHaveLength(1);
+  });
 });

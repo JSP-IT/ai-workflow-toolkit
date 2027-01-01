@@ -221,6 +221,22 @@ map(filter(steps.read.open, it.severity != "info"), { severity: it.severity, cod
   attempts, for example because the title has `now()`, nothing more is sent and a person has to check.
 - A dry run sends nothing. It checks the list and shows what would have been sent.
 
+### When a risk becomes critical
+
+The template *Actions for a critical risk* starts from the event `risk.critical` of Security Audit Toolkit:
+
+1. Make the workflow from the template, and choose the connection and a knowledge collection that has your guidelines.
+2. Publish it and add a webhook trigger to it with the input `{ "event": "{{ body }}" }`. Give its address and secret to
+   Security Audit Toolkit in *Settings → Webhook*, and turn on the event about critical risks.
+
+It looks for the guideline, asks the AI for actions, and lets a person correct and decide on each one. The approved ones go back as
+**one finding**, which waits there for a person.
+
+- **The risk does not change.** Nothing here closes it, classifies it again or carries out an action.
+- **It cannot start itself.** An import starts nothing, and the finding is a recommendation with the severity medium. The
+  workflow, not the model, gives that severity. Only an open risk whose severity is critical starts the work.
+- The same message never starts two runs: the trigger recognises it by the `Idempotency-Key` of the sender.
+
 ## Together with other applications
 
 A common start page can carry the language and the appearance that a person chooses to all applications beside it, when they

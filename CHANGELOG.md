@@ -25,6 +25,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - In an approval a text that does not fit on one line has a field of several lines, so that all of it is seen.
+- In a run and in an approval, lists with long texts are shown one below the other and not in the narrow columns of a table.
 
 ## [0.2.0] - 2026-12-27
 

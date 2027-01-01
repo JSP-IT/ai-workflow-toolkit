@@ -391,6 +391,16 @@ describe('the component library', () => {
 });
 
 describe('values and numbers', () => {
+  it('shows objects with sentences one below the other, not in the columns of a table', () => {
+    const plan = 'Ask the IT support to close the accounts on the last working day.';
+    show(<ValueView value={{ items: [{ code: 'IAM-2', plan }, { code: 'MFA-2', plan: 'Short' }] }} names={{ field: (p) => (p === 'items.plan' ? 'Proposal' : null) }} />);
+    expect(screen.queryByRole('table')).toBeNull();
+    const [first, second] = screen.getAllByRole('listitem');
+    expect(first).toHaveTextContent(plan);
+    expect(first).toHaveTextContent('Proposal');
+    expect(second).toHaveTextContent('MFA-2');
+  });
+
   it('shows results so that a person can read them, and markup as text', () => {
     show(<ValueView value={{ ok: true, sum: 1234.5, file: { id: 'd', name: 'invoice.pdf', mime: 'application/pdf', size: 3 }, rows: [{ a: 1 }, { a: '<img src=x onerror=alert(1)>' }], empty: null }} />, 'fi');
     expect(screen.getByText('Kyllä')).toBeInTheDocument();

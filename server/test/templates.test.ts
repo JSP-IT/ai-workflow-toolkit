@@ -36,6 +36,8 @@ describe.each(['en', 'fi'] as const)('example workflows in %s', (language) => {
       expect(step(run, 'report').output.document.mime).toBe('application/pdf');
     },
     quotation: (run) => expect(step(run, 'price').output).toEqual({ hours: 40, net: 3000, vat: 765, total: 3765 }),
+    'quotation-draft': (run) => expect(step(run, 'save').output.document).toMatchObject({ mime: 'application/json', name: `${language === 'fi' ? 'tarjousluonnos' : 'quotation-draft'}-2026-12-28.json` }),
+    'minutes-draft': (run) => expect(step(run, 'save').output.document).toMatchObject({ mime: 'application/json', name: `${language === 'fi' ? 'kokousmuistion-luonnos' : 'meeting-minutes-draft'}-2026-12-28.json` }),
     security: (run) => {
       expect(step(run, 'risks').output).toMatchObject({ closed: 1, counts: { critical: 1, high: 1, medium: 1, low: 0, info: 0 } });
       expect(step(run, 'risks').output.open.map((r: { id: string }) => r.id)).toEqual(['#2', '#1', '#3']);

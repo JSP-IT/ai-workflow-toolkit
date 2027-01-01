@@ -1,7 +1,7 @@
 # The format of a workflow
 
 **Export** in the menu of a workflow gives one JSON file, and **Import** makes a workflow of it on any installation. The
-folder [examples/](../examples) has five of them in English and in Finnish, with invented files to run them with.
+folder [examples/](../examples) has one of each template in English and in Finnish, with invented files to run them with.
 
 ```json
 {
@@ -96,6 +96,18 @@ the step allows.
 
 When the time runs out, every item is rejected. A dry run approves every item. The approval keeps the list as it came beside the
 decisions, so it can be read later who approved what and what was corrected.
+
+## Editing a list as text
+
+With `editable` an approver can correct the values of `data`. A list of objects is then a field of JSON, which few people want to
+write. Give it as text instead, one on each line. The line break at the end gives the field several lines also when it is empty:
+
+```json
+"data": { "decisions": "{{ join(steps.read.data.decisions ?? [], \"\\n\") + \"\\n\" }}" }
+```
+
+`filter(split(steps.review.data.decisions, "\n"), trim(it) != "")` makes a list of it again. The step *Save a draft for another
+application* reads such texts as they are. See [Drafts for Quotation Calculator and Meeting Minutes](business-suite-files.md).
 
 ## Settings of every step
 

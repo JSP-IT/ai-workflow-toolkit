@@ -232,6 +232,16 @@ describe('approvals', () => {
     expect(screen.getByText(/administrator/i)).toBeInTheDocument();
   });
 
+  it('gives an empty list several lines to write on, also while it is edited', async () => {
+    const calls = open({ ...approval, data: { rows: '\n' } });
+    const rows = await screen.findByLabelText('rows');
+    expect(rows.tagName).toBe('TEXTAREA');
+    await userEvent.clear(rows);
+    await userEvent.type(rows, 'Design; 40; h{enter}Logo; 1; pcs');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ data: { rows: 'Design; 40; h\nLogo; 1; pcs' } }));
+  });
+
   it('keeps text that is not a number as text', () => {
     expect(parseLike(5, '7,5')).toBe(7.5);
     expect(parseLike(5, 'about 7')).toBe('about 7');

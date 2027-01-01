@@ -805,6 +805,7 @@ export const messages = {
   'error.expression': ['An expression could not be calculated.', 'Lauseketta ei voitu laskea.'],
   'error.empty_text': ['There was no text to work on.', 'Käsiteltävää tekstiä ei ollut.'],
   'error.findings': ['The findings do not have the right form.', 'Havainnot eivät ole oikeassa muodossa.'],
+  'error.draft': ['The file has no place for one of the values that the workflow gives.', 'Tiedostossa ei ole paikkaa jollekin työnkulun antamalle arvolle.'],
   'error.report': ['The report cannot be read.', 'Raporttia ei voi lukea.'],
   'error.csv': ['The CSV text is not valid.', 'CSV-teksti ei kelpaa.'],
   'error.document': ['The document cannot be read.', 'Asiakirjaa ei voi lukea.'],

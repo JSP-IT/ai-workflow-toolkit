@@ -10,14 +10,27 @@ const only = process.argv.slice(2);
 const channel = process.env.BROWSER_CHANNEL ?? 'chrome';
 const root = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
 
+const poster = (context, url) => async (path, data) => {
+  const answer = await context.request.post(`${url}/api/v1${path}`, { headers: { 'X-Requested-With': 'ai-workflow-toolkit' }, data });
+  if (!answer.ok()) throw new Error(`${path}: ${answer.status()} ${await answer.text()}`);
+  return answer.json();
+};
+
+/** Starts a workflow and returns the id of the approval that it comes to. */
+async function approvalOf(context, url, workflowId, input) {
+  const run = await poster(context, url)(`/workflows/${workflowId}/runs`, { input });
+  for (let i = 0; i < 40; i++) {
+    const waiting = (await (await context.request.get(`${url}/api/v1/approvals`)).json()).items.find((a) => a.runId === run.id);
+    if (waiting) return waiting.id;
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error('The approval did not come');
+}
+
 /** A workflow where a person decides on each of two proposals. Returns the id of the approval that waits. */
 async function askAboutEach(context, url, locale) {
   const t = (en, fi) => (locale === 'fi' ? fi : en);
-  const post = async (path, data) => {
-    const answer = await context.request.post(`${url}/api/v1${path}`, { headers: { 'X-Requested-With': 'ai-workflow-toolkit' }, data });
-    if (!answer.ok()) throw new Error(`${path}: ${answer.status()} ${await answer.text()}`);
-    return answer.json();
-  };
+  const post = poster(context, url);
   const list = [
     { title: t('Turn on two-step sign-in for remote access', 'Ota kaksivaiheinen kirjautuminen käyttöön etäyhteyksissä'), detail: t('The guideline asks for it in every connection from outside the office. Begin with the administrators.', 'Ohje vaatii sitä jokaisessa yhteydessä toimiston ulkopuolelta. Aloita ylläpitäjistä.'), severity: t('high', 'korkea'), code: 'MFA-1' },
     { title: t('Try restoring a backup', 'Kokeile varmuuskopion palauttamista'), detail: t('Restore one file server to a spare computer and write down how long it took.', 'Palauta yksi tiedostopalvelin varakoneelle ja kirjaa, kauanko se kesti.'), severity: t('medium', 'keskitaso'), code: 'BAK-2' },
@@ -40,13 +53,7 @@ async function askAboutEach(context, url, locale) {
     },
   });
   await post(`/workflows/${id}/publish`, {});
-  const run = await post(`/workflows/${id}/runs`, { input: { list } });
-  for (let i = 0; i < 40; i++) {
-    const waiting = (await (await context.request.get(`${url}/api/v1/approvals`)).json()).items.find((a) => a.runId === run.id);
-    if (waiting) return waiting.id;
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  throw new Error('The approval did not come');
+  return approvalOf(context, url, id, { list });
 }
 
 async function shoot(browser, locale, port) {
@@ -93,6 +100,9 @@ async function shoot(browser, locale, port) {
     await page.goto(`/approvals/${await askAboutEach(context, app.url, locale)}`);
     await page.locator('.approval').waitFor();
     await picture('approval-items', { fullPage: true });
+    await page.goto(`/approvals/${await approvalOf(context, app.url, find('minutes-draft').id, templates.find((x) => x.key === 'minutes-draft').sampleInput)}`);
+    await page.locator('.approval').waitFor();
+    await picture('approval-minutes', { fullPage: true });
     await page.goto('/agents');
     await picture('agents');
     await page.goto('/tools');

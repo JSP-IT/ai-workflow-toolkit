@@ -64,6 +64,8 @@ All but the last two run with invented data and the mock provider. The files are
 | Customer inquiry | Finds the topic, drafts an answer, and a person corrects and approves it. The result is an email draft |
 | Document summaries | Summarises several documents and combines them into a PDF report |
 | Quotation draft | Picks out the needs, calculates a price, and a person reviews the quotation |
+| Quotation draft for Quotation Calculator | Picks out the work and the quantities from a request, a person corrects them, and the result is a file without prices that Quotation Calculator can open |
+| Minutes for Meeting Minutes | Sorts the notes of a meeting into topics, decisions and actions, a person corrects them, and the result is a file that Meeting Minutes can open |
 | Security assessment review | Reads a report, summarises the open risks and prepares a task list for a person to check |
 | Weekly check of search quality | Measures a RAG system every Monday and reports what got worse after an approval. Needs connections to RAG Quality Studio and Security Audit Toolkit |
 | Actions for a critical risk | Starts from a message of Security Audit Toolkit, proposes actions from your guidelines, and sends back those that a person approves one by one. Needs a connection to Security Audit Toolkit and a knowledge collection |
@@ -81,6 +83,11 @@ Ollama, OpenAI-compatible services, MCP servers, HTTP APIs, and the documented c
 [webhook-delivery-kit](https://github.com/JSP-IT/webhook-delivery-kit). There are also adapters for ConfidentialPath, Distributed AI
 Framework, Security Audit Toolkit and RAG Quality Studio. The last three have been tried with their demonstration data. See
 [Integrations](docs/integrations.md) for what each one does and how it has been tested.
+
+Two templates save a draft as a file for [Quotation Calculator](https://github.com/JSP-IT/quotation-calculator) and
+[Meeting Minutes](https://github.com/JSP-IT/meeting-minutes). These belong to Business Suite, outside this collection, and are
+optional. A person moves the file, and there is no connection between the applications. See
+[Drafts for Quotation Calculator and Meeting Minutes](docs/business-suite-files.md).
 
 ## Good to know
 
@@ -100,6 +107,7 @@ Framework, Security Audit Toolkit and RAG Quality Studio. The last three have be
 | [Components](docs/components.md) and [workflow format](docs/workflow-format.md) | Every step, the expressions and the JSON files |
 | [API](docs/api.md) | Starting workflows from programs, and the [OpenAPI document](api/openapi.json) |
 | [Integrations](docs/integrations.md) | Providers, webhooks, RAG, MCP and other products |
+| [Drafts for Business Suite](docs/business-suite-files.md) | The files for Quotation Calculator and Meeting Minutes |
 | [Architecture](docs/architecture.md) | How runs survive restarts, and what the engine enforces |
 | [Security](SECURITY.md) | Protection, known limits and reporting a problem |
 | [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md) | |

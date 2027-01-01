@@ -41,9 +41,10 @@ const all = await publish(o, 'Everything', flow(
     node('sub', 'flow.subworkflow', { workflowId: child }),
     node('findings', 'findings.send', { connectionId: audit, title: 'Review', findings: '[{severity: "high", title: "Old sign-in", code: "X", detail: "y", category: "mfa"}]' }),
     node('measure', 'quality.measure', { connectionId: quality, datasetId: 'd', endpointId: 'e' }),
+    node('draft', 'draft.save', { fileName: 'draft', data: { title: 'Website', rows: 'Design; 40; h\nLogo; one' } }),
     node('tell', 'notify', { title: 'Hello' }),
   ],
-  'start>ai, ai>ask, ask:approved>get, get>post, post>hook, hook>tool, tool>agent, agent>rag, rag>delay, delay>sub, sub>findings, findings>measure, measure>tell',
+  'start>ai, ai>ask, ask:approved>get, get>post, post>hook, hook>tool, tool>agent, agent>rag, rag>delay, delay>sub, sub>findings, findings>measure, measure>draft, draft:saved>tell',
 ));
 
 describe('a dry run', () => {
@@ -63,6 +64,9 @@ describe('a dry run', () => {
     expect(step(run, 'post').output).toMatchObject({ simulated: true, request: { method: 'POST', body: { a: 1 } } });
     expect(step(run, 'findings')).toMatchObject({ input: { findings: [{ severity: 'high' }] }, output: { simulated: true, importId: null, count: 1 } });
     expect(step(run, 'measure')).toMatchObject({ input: { datasetId: 'd', compare: 'previous' }, output: { simulated: true, runId: null, metrics: null, compared: false, regressed: null } });
+    // No file either, because nobody has checked it. What is wrong is told.
+    expect(step(run, 'draft').output).toEqual({ simulated: true, document: null, errors: [expect.stringContaining('Row 2, quantity'), expect.stringContaining('Row 2, unit')] });
+    expect(await many(w.db, 'SELECT * FROM documents')).toEqual([]);
     expect(step(run, 'ask').output).toMatchObject({ decision: 'approved', simulated: true });
     // Only the names in the bodies, which belong to the receiver, have no words of the application.
     expect(rawNames(run)).toEqual(['hook input: body.a', 'hook output: request.body.a', 'post input: body.a', 'post output: request.body.a']);

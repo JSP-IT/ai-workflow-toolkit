@@ -1,0 +1,234 @@
+{
+  "format": "ai-workflow",
+  "version": 1,
+  "name": "Minutes for Meeting Minutes",
+  "description": "Reads the notes of a meeting, sorts them into topics, decisions and actions, lets a person correct them and saves a file that Meeting Minutes can open.",
+  "tags": [
+    "meetings",
+    "Business Suite"
+  ],
+  "definition": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "Notes arrive",
+        "position": {
+          "x": 0,
+          "y": 140
+        },
+        "config": {
+          "inputs": [
+            {
+              "name": "notes",
+              "label": "Notes of the meeting",
+              "type": "longtext",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "read",
+        "type": "ai.extract",
+        "name": "Sort the notes",
+        "position": {
+          "x": 260,
+          "y": 140
+        },
+        "config": {
+          "connectionId": "default",
+          "fields": [
+            {
+              "name": "title",
+              "label": "Title",
+              "type": "text",
+              "required": true,
+              "description": "Meeting, the name of the meeting"
+            },
+            {
+              "name": "date",
+              "label": "Date",
+              "type": "date",
+              "required": false,
+              "description": "Date, the day of the meeting"
+            },
+            {
+              "name": "summary",
+              "label": "Summary",
+              "type": "text",
+              "required": false,
+              "description": "Summary, the meeting in one to three sentences"
+            },
+            {
+              "name": "participants",
+              "label": "Participants",
+              "type": "list",
+              "required": false,
+              "description": "Present, names of the people who were there"
+            },
+            {
+              "name": "topics",
+              "label": "Topics",
+              "type": "list",
+              "required": false,
+              "description": "Topics, what was discussed"
+            },
+            {
+              "name": "decisions",
+              "label": "Decisions",
+              "type": "list",
+              "required": false,
+              "description": "Decisions, what was decided"
+            },
+            {
+              "name": "actions",
+              "label": "Actions",
+              "type": "list",
+              "required": false,
+              "description": "Actions, what somebody promised to do"
+            }
+          ],
+          "maxTokens": 4096,
+          "text": "{{ input.notes }}",
+          "hints": "Write each topic as: heading: notes. Write each action as: what to do; who; day as YYYY-MM-DD. For example: Order the sensors; Aino Example; 2027-02-01. Leave out the person or the day that the material does not give: Order the sensors; ; . Write in English."
+        },
+        "settings": {
+          "maxAttempts": 2,
+          "backoffSeconds": 10,
+          "timeoutSeconds": 900,
+          "onError": "continue"
+        }
+      },
+      {
+        "id": "review",
+        "type": "human.approval",
+        "name": "Check the minutes",
+        "position": {
+          "x": 520,
+          "y": 140
+        },
+        "config": {
+          "data": {
+            "title": "{{ steps.read.data.title }}",
+            "date": "{{ steps.read.data.date }}",
+            "participants": "{{ join(steps.read.data.participants ?? [], \"\\n\") + \"\\n\" }}",
+            "summary": "{{ steps.read.data.summary }}\n",
+            "topics": "{{ join(steps.read.data.topics ?? [], \"\\n\") + \"\\n\" }}",
+            "decisions": "{{ join(steps.read.data.decisions ?? [], \"\\n\") + \"\\n\" }}",
+            "actions": "{{ join(steps.read.data.actions ?? [], \"\\n\") + \"\\n\" }}",
+            "notes": "{{ input.notes }}"
+          },
+          "editable": true,
+          "role": "operator",
+          "onTimeout": "reject",
+          "title": "Minutes: {{ coalesce(steps.read.data.title, \"fill in the fields\") }}",
+          "instructions": "The AI has sorted the notes. Compare the minutes with them and correct them, above all the names, the days and what was decided. Add what is missing and remove what was not said. The notes are in the last field.",
+          "labels": {
+            "summary": "Summary",
+            "participants": "Participants (one on each line)",
+            "topics": "Topics (one on each line: heading: notes)",
+            "decisions": "Decisions (one on each line)",
+            "actions": "Actions (one on each line: what to do; who; by which day)",
+            "notes": "The notes, only to compare with"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "draft.save",
+        "name": "Save the file",
+        "position": {
+          "x": 780,
+          "y": 62
+        },
+        "config": {
+          "format": "meeting-minutes-draft",
+          "data": {
+            "title": "{{ steps.review.data.title }}",
+            "date": "{{ steps.review.data.date }}",
+            "summary": "{{ steps.review.data.summary }}",
+            "participants": "{{ steps.review.data.participants }}",
+            "topics": "{{ steps.review.data.topics }}",
+            "decisions": "{{ steps.review.data.decisions }}",
+            "actions": "{{ steps.review.data.actions }}"
+          },
+          "language": "en",
+          "role": "operator",
+          "fileName": "meeting-minutes-draft-{{ today() }}"
+        }
+      },
+      {
+        "id": "declined",
+        "type": "notify",
+        "name": "Tell about the rejection",
+        "position": {
+          "x": 1040,
+          "y": 218
+        },
+        "config": {
+          "role": "operator",
+          "title": "The minutes of a meeting were rejected",
+          "message": "{{ coalesce(steps.save.comment, steps.review.comment) }}"
+        }
+      },
+      {
+        "id": "result",
+        "type": "flow.output",
+        "name": "Result",
+        "position": {
+          "x": 1040,
+          "y": 62
+        },
+        "config": {
+          "values": {
+            "file": "{{ steps.save.document }}"
+          },
+          "labels": {
+            "file": "File for Meeting Minutes"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start:out-read",
+        "source": "start",
+        "output": "out",
+        "target": "read"
+      },
+      {
+        "id": "read:out-review",
+        "source": "read",
+        "output": "out",
+        "target": "review"
+      },
+      {
+        "id": "review:approved-save",
+        "source": "review",
+        "output": "approved",
+        "target": "save"
+      },
+      {
+        "id": "review:rejected-declined",
+        "source": "review",
+        "output": "rejected",
+        "target": "declined"
+      },
+      {
+        "id": "save:saved-result",
+        "source": "save",
+        "output": "saved",
+        "target": "result"
+      },
+      {
+        "id": "save:rejected-declined",
+        "source": "save",
+        "output": "rejected",
+        "target": "declined"
+      }
+    ],
+    "variables": []
+  },
+  "requires": []
+}

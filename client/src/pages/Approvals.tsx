@@ -44,7 +44,7 @@ function ValueField({ label, before, edited, set }: { label: string; before: unk
       {(p) =>
         typeof before === 'boolean' ? (
           <select {...p} value={value} onChange={change}><option value="true">{t('common.yes')}</option><option value="false">{t('common.no')}</option></select>
-        ) : structured || asInput(before).length > 40 || value.includes('\n') ? (
+        ) : structured || asInput(before).length > 40 || `${asInput(before)}${value}`.includes('\n') ? (
           <textarea {...p} rows={Math.min(16, Math.max(2, value.split('\n').length + 1, Math.ceil(value.length / 45) + 1))} className={structured ? 'mono' : ''} value={value} onChange={change} />
         ) : (
           <input {...p} value={value} onChange={change} />
